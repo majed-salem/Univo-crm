@@ -87,3 +87,22 @@ export function showChangeTemp(root, { onDone }) {
     onDone();
   });
 }
+
+/**
+ * claude.ai page build: people sign in with their Claude account, so this screen confirms who is
+ * signing in, or explains why they cannot enter (not added to the team) or that they signed out.
+ */
+export function showClaudeGate(root, { reason, message = '', onEnter }) {
+  const msg = {
+    signed_out: 'تم تسجيل الخروج من المنصة في هذا المتصفح.',
+    not_member: 'حسابك غير مضاف لفريق المنصة. اطلب من مدير النظام يضيفك من الإعدادات، الموظفين والصلاحيات.',
+    no_identity: 'ما قدرنا نتعرف على حسابك. سجّل دخولك في Claude ثم افتح الرابط مرة ثانية.',
+    loading: 'جارٍ التحقق من حسابك…',
+  }[reason] || message;
+  const canEnter = reason === 'signed_out';
+  root.innerHTML = card(`<h2>تسجيل الدخول</h2>
+    ${msg ? `<div class="${canEnter ? 'ok-msg' : 'note'}">${esc(msg)}</div>` : ''}
+    <p class="rs" style="white-space:normal;margin:0">الدخول لهذه النسخة يكون بحسابك في Claude، والمنصة تعرفك تلقائياً.</p>
+    ${canEnter ? '<button class="btn pri block" id="gateEnter">الدخول إلى المنصة</button>' : ''}`);
+  $('#gateEnter')?.addEventListener('click', onEnter);
+}

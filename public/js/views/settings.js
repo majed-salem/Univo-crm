@@ -50,12 +50,12 @@ function account() {
         <div><dt>البريد الإلكتروني</dt><dd dir="ltr" style="text-align:right">${esc(me.email)}</dd></div><div><dt>الدور</dt><dd>${label(ROLES, me.role)}</dd></div>
       </dl>
       <div class="rs" style="white-space:normal">الاسم والبريد والمسمى الوظيفي يعدّلها المدير فقط.</div>
-      <div class="toolbar"><button class="btn" data-act="requestChange">${icon('edit', 15)}طلب تعديل بياناتي</button><button class="btn" data-act="changePassword">${icon('lock', 15)}تغيير كلمة المرور</button><button class="btn danger" data-act="logout">${icon('logout', 15)}تسجيل الخروج</button></div>
+      <div class="toolbar"><button class="btn" data-act="requestChange">${icon('edit', 15)}طلب تعديل بياناتي</button>${api.isEmbedded() ? '' : `<button class="btn" data-act="changePassword">${icon('lock', 15)}تغيير كلمة المرور</button>`}<button class="btn danger" data-act="logout">${icon('logout', 15)}تسجيل الخروج</button></div>
     </div></div>
-    <div class="panel"><div class="panel-h"><h2>إشعارات البريد الإلكتروني</h2></div><div class="panel-b">
+    ${api.isEmbedded() ? '<div class="panel"><div class="panel-h"><h2>الإشعارات</h2></div><div class="panel-b"><div class="note">الإشعارات توصلك داخل المنصة (الجرس). إشعارات البريد الإلكتروني متاحة في النسخة المستضافة على خادمك.</div></div></div>' : `<div class="panel"><div class="panel-h"><h2>إشعارات البريد الإلكتروني</h2></div><div class="panel-b">
       ${types.map((t) => `<label class="switch-row"><span>${t.label}</span><input type="checkbox" class="chk" data-pref="${t.key}" ${prefs[t.key] ?? t.emailDefault ? 'checked' : ''}></label>`).join('')}
       <div class="rs" style="white-space:normal;padding-top:8px">إشعارات المنصة (الجرس) توصلك دائماً. هنا تختار وش يوصلك على الإيميل كمان.</div>
-    </div></div>
+    </div></div>`}
   </div>`;
 }
 
@@ -74,11 +74,11 @@ function teamTab() {
       <td>${u.lastLoginAt ? ago(u.lastLoginAt) : '—'}</td>
       <td><div class="toolbar">
         <button class="btn sm" data-act="editUser" data-id="${u.id}">${icon('edit', 14)}تعديل</button>
-        <button class="btn sm" data-act="resetUserPassword" data-id="${u.id}">${icon('lock', 14)}كلمة مرور جديدة</button>
+        ${api.isEmbedded() ? '' : `<button class="btn sm" data-act="resetUserPassword" data-id="${u.id}">${icon('lock', 14)}كلمة مرور جديدة</button>`}
         ${u.id !== data.me.id ? `<button class="btn sm ${u.active ? 'danger' : ''}" data-act="toggleUserActive" data-id="${u.id}">${u.active ? 'إيقاف' : 'تفعيل'}</button>` : ''}
       </div></td></tr>`).join('');
   return `${pending ? `<div class="panel"><div class="panel-h"><h2>طلبات تعديل بانتظارك</h2><span class="pill warn num">${requests.length}</span></div><div class="panel-b list">${pending}</div></div>` : ''}
-  <div class="toolbar"><span class="rs" style="white-space:normal">كل موظف يدخل بإيميله وكلمة مروره. أول دخول يطلب منه تغيير كلمة المرور المؤقتة.</span><span class="grow"></span><button class="btn pri" data-act="addUser">${icon('plus', 15)}إضافة موظف</button></div>
+  <div class="toolbar"><span class="rs" style="white-space:normal">${api.isEmbedded() ? 'أضف الموظف ببريده في منظمتك، ثم شارك معه رابط الصفحة من زر Share بصلاحية Contributor.' : 'كل موظف يدخل بإيميله وكلمة مروره. أول دخول يطلب منه تغيير كلمة المرور المؤقتة.'}</span><span class="grow"></span><button class="btn pri" data-act="addUser">${icon('plus', 15)}إضافة موظف</button></div>
   <div class="panel tbl-wrap"><table><thead><tr><th>الموظف</th><th>المسمى الوظيفي</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -100,7 +100,7 @@ function userDialog(u) {
       <label>الدور في المنصة<select id="u_role" ${self ? 'disabled' : ''}>${ROLES.map((r) => `<option value="${r.key}" ${r.key === role ? 'selected' : ''}>${r.label}</option>`).join('')}</select></label>
       <div class="full"><div class="rs" style="margin-bottom:6px">الصلاحيات (تتغير تلقائياً حسب الدور، وتقدر تعدّلها)</div>${permChecks(perms, role === 'admin')}</div>
       ${data.workspaces.length > 1 ? `<div class="full"><div class="rs" style="margin-bottom:6px">المساحات اللي يشتغل فيها${role === 'admin' ? ' (مدير النظام يدخل كل المساحات)' : ''}</div><div class="perm-grid" id="wsGrid">${data.workspaces.map((w) => `<label><input type="checkbox" class="chk" data-ws="${esc(w.id)}" ${memberOf.includes(w.id) ? 'checked' : ''}>${esc(w.name)}</label>`).join('')}</div></div>` : ''}
-      ${isNew ? '<label class="check full"><input type="checkbox" id="u_send" checked>أرسل له بيانات الدخول على الإيميل</label>' : ''}
+      ${isNew && !api.isEmbedded() ? '<label class="check full"><input type="checkbox" id="u_send" checked>أرسل له بيانات الدخول على الإيميل</label>' : ''}
       <div class="err" id="formErr"></div>
     </div><div class="form-foot"><button type="button" class="btn" data-act="closeModal">إلغاء</button><button class="btn pri" type="submit">${isNew ? 'إضافة' : 'حفظ'}</button></div></form>`);
   $('#userForm').addEventListener('submit', async (e) => {
@@ -115,9 +115,10 @@ function userDialog(u) {
     if (self) delete body.role;
     try {
       if (isNew) {
-        const res = await api.post('/users', { ...body, sendEmail: $('#u_send').checked });
+        const res = await api.post('/users', { ...body, sendEmail: !!$('#u_send')?.checked });
         await Promise.all([loadTeam(), reload()]);
-        showCredentials(res.user, res.tempPassword, res.emailed);
+        if (res.tempPassword) showCredentials(res.user, res.tempPassword, res.emailed);
+        else { closeModal(); toast('تمت إضافة الموظف. شارك معه رابط الصفحة'); }
       } else {
         await api.patch(`/users/${u.id}`, body);
         closeModal();

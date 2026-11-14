@@ -15,7 +15,8 @@
     "test": "node --disable-warning=ExperimentalWarning --test test/api.test.js",
     "test:e2e": "node --disable-warning=ExperimentalWarning --test test/e2e.test.js",
     "test:all": "node --disable-warning=ExperimentalWarning --test test/api.test.js test/e2e.test.js",
-    "seed-demo": "node --disable-warning=ExperimentalWarning src/cli/seed-demo.js"
+    "seed-demo": "node --disable-warning=ExperimentalWarning src/cli/seed-demo.js",
+    "build:page": "node scripts/build-artifact.mjs"
   },
   "dependencies": {
     "chart.js": "4.4.1",
@@ -23,6 +24,7 @@
     "nodemailer": "6.9.16"
   },
   "devDependencies": {
+    "esbuild": "^0.24.2",
     "playwright": "1.63.0"
   }
 }

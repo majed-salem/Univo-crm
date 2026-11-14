@@ -11,7 +11,7 @@ import { closeModal, modalOpen } from './ui/modal.js';
 import { searchResultsHtml } from './ui/search.js';
 import { profileButton, profilePanel, profileIsOpen } from './ui/profile.js';
 import './ui/combo.js';
-import { showLogin, showReset, showChangeTemp } from './views/auth.js';
+import { showLogin, showReset, showChangeTemp, showClaudeGate } from './views/auth.js';
 import * as dashboard from './views/dashboard.js';
 import * as leadsView from './views/leads.js';
 import * as dealsView from './views/deals.js';
@@ -42,7 +42,8 @@ async function boot(message) {
     return;
   }
   try {
-    const { user } = await api.get('/auth/me');
+    const { user, reason } = await api.get('/auth/me');
+    if (!user && api.isEmbedded()) { showClaudeGate(root, { reason, message, onEnter: () => api.post('/auth/login').then(() => boot()) }); return; }
     if (!user) { showLogin(root, { onSuccess: afterLogin, message }); return; }
     if (user.mustChangePassword) { showChangeTemp(root, { onDone: () => boot() }); return; }
     await startApp();
@@ -147,6 +148,13 @@ function routeFromHash() {
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', routeFromHash);
+// The in-page build announces changes other people made; refresh shortly after.
+let changeTimer = null;
+window.addEventListener('amali-data-changed', () => {
+  if (!data.ready) return;
+  clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => { reload().catch(() => {}); refreshNotifications(); }, 400);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && data.ready) { reload().catch(() => {}); refreshNotifications(); } });
 
 // ---------- global actions ----------
@@ -167,7 +175,8 @@ onClick({
     clearInterval(pollTimer);
     Object.assign(data, { ready: false, me: null });
     ui.drawer = null;
-    showLogin(root, { onSuccess: afterLogin, message: 'تم تسجيل الخروج.' });
+    if (api.isEmbedded()) showClaudeGate(root, { reason: 'signed_out', onEnter: () => api.post('/auth/login').then(() => boot()) });
+    else showLogin(root, { onSuccess: afterLogin, message: 'تم تسجيل الخروج.' });
   },
 });
 

@@ -12,8 +12,9 @@
   --r: 10px;
   color-scheme: light;
 }
+/* Dark theme: follows the device, unless the page sets data-theme explicitly. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0C1514; --surface: #121F1D; --surface-2: #192927; --line: #25383A; --fg: #E3EDEA; --muted: #8FA5A0;
     --accent: #3CC2A4; --accent-fg: #05201A; --accent-soft: #143A33;
     --good: #4CC27D; --good-soft: #163423; --warn: #E3AA4C; --warn-soft: #3A2C12; --bad: #EF706A; --bad-soft: #3D1C1A; --info: #82A0FF; --info-soft: #1C2848;
@@ -23,6 +24,15 @@
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+    --bg: #0C1514; --surface: #121F1D; --surface-2: #192927; --line: #25383A; --fg: #E3EDEA; --muted: #8FA5A0;
+    --accent: #3CC2A4; --accent-fg: #05201A; --accent-soft: #143A33;
+    --good: #4CC27D; --good-soft: #163423; --warn: #E3AA4C; --warn-soft: #3A2C12; --bad: #EF706A; --bad-soft: #3D1C1A; --info: #82A0FF; --info-soft: #1C2848;
+    --c1: #3CC2A4; --c2: #82A0FF; --c3: #E6A847; --c4: #EF706A; --c5: #B48DEB; --c6: #6FB7CF;
+    --rail: #091211; --rail-fg: #B8CFC9; --rail-muted: #6F8D86; --rail-active: #173430;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

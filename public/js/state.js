@@ -73,7 +73,8 @@ export const ownerNames = () => [...new Set(activeUsers().map((u) => u.name))].s
 export function avatar(u, size = 34) {
   const name = u?.name || '؟';
   const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px`;
-  if (u?.avatarVersion) return `<img class="av" style="${style};object-fit:cover" src="/api/users/${encodeURIComponent(u.id)}/avatar?v=${encodeURIComponent(u.avatarVersion)}" alt="">`;
+  const src = u?.avatarUrl || (u?.avatarVersion ? `/api/users/${encodeURIComponent(u.id)}/avatar?v=${encodeURIComponent(u.avatarVersion)}` : '');
+  if (src) return `<img class="av" style="${style};object-fit:cover" src="${src.replace(/"/g, '&quot;')}" alt="">`;
   const ini = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
   return `<span class="av" style="${style}">${ini.replace(/[<>&"]/g, '')}</span>`;
 }

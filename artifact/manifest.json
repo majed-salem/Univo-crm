@@ -1,0 +1,15 @@
+{
+  "title": "منصة عملائي CRM",
+  "description": "منصة CRM عربية: ليدات وصفقات وعملاء ومهام، بحث شامل، صلاحيات للموظفين، مساحات عمل، وتقارير مخصصة.",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "team", "read": "view", "write": "admin" },
+        { "path": "workspaces", "read": "view", "write": "admin" },
+        { "path": "profiles", "read": "view", "write": "admin" },
+        { "path": "profiles/{self}", "read": "view", "write": "interact" }
+      ]
+    },
+    "user": { "scopes": ["profile", "email"] }
+  }
+}
