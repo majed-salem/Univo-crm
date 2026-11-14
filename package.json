@@ -1,0 +1,28 @@
+{
+  "name": "amali-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "منصة عملائي لإدارة العملاء والمبيعات",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "create-admin": "node --disable-warning=ExperimentalWarning src/cli/create-admin.js",
+    "backup": "node --disable-warning=ExperimentalWarning src/cli/backup.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.js",
+    "test:e2e": "node --disable-warning=ExperimentalWarning --test test/e2e.test.js",
+    "test:all": "node --disable-warning=ExperimentalWarning --test test/api.test.js test/e2e.test.js",
+    "seed-demo": "node --disable-warning=ExperimentalWarning src/cli/seed-demo.js"
+  },
+  "dependencies": {
+    "chart.js": "4.4.1",
+    "express": "4.21.2",
+    "nodemailer": "6.9.16"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

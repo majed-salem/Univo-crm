@@ -1,0 +1,36 @@
+/** JSON API client. Every mutation carries the app header the server requires (CSRF guard). */
+export class ApiError extends Error {
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
+}
+
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+
+export async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'amali' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'تعذّر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة ثانية');
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* empty body */ }
+  if (!res.ok) {
+    const err = new ApiError(res.status, data?.error || 'صار خطأ غير متوقع', data?.code);
+    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized(err);
+    if (res.status === 403 && data?.code === 'must_change_password') onUnauthorized(err);
+    throw err;
+  }
+  return data;
+}
+
+export const get = (p) => api('GET', p);
+export const post = (p, b = {}) => api('POST', p, b);
+export const patch = (p, b) => api('PATCH', p, b);
+export const put = (p, b = {}) => api('PUT', p, b);
+export const del = (p) => api('DELETE', p);

@@ -1,0 +1,29 @@
+# Platform + Caddy (automatic HTTPS certificate).
+# 1) Point your domain's DNS to the server  2) put the domain in Caddyfile  3) fill .env  4) docker compose up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_FILE: /data/crm.db
+    volumes:
+      - crm-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - app
+
+volumes:
+  crm-data:
+  caddy-data:
