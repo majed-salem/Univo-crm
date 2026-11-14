@@ -1,6 +1,6 @@
 node_modules/
-data/
-backups/
+/data/
+/backups/
 .env
 *.db
 *.db-wal
