@@ -3,7 +3,7 @@ import { asyncRoute } from '../../lib/errors.js';
 
 export function notificationRoutes({ db }) {
   const r = Router();
-  const toApi = (n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, read: !!n.read_at, emailed: !!n.emailed_at, createdAt: n.created_at });
+  const toApi = (n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, link: n.link, workspaceId: n.workspace_id, read: !!n.read_at, emailed: !!n.emailed_at, createdAt: n.created_at });
 
   r.get('/', (req, res) => {
     const items = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(req.user.id).map(toApi);

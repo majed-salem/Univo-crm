@@ -6,6 +6,7 @@ import { Repo } from './lib/repo.js';
 import { securityHeaders, requireAppHeader } from './middleware/security.js';
 import { loadUser, requireAuth } from './middleware/auth.js';
 import { createAccess } from './services/access.js';
+import { createWorkspaces } from './services/workspaces.js';
 import { createNotifier } from './services/notifications.js';
 import { createAuthService } from './modules/auth/service.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -17,6 +18,7 @@ import { notificationRoutes } from './modules/notifications/routes.js';
 import { reportRoutes } from './modules/reports/routes.js';
 import { templateRoutes } from './modules/templates/routes.js';
 import { dataRoutes } from './modules/data/routes.js';
+import { workspaceRoutes } from './modules/workspaces/routes.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -29,7 +31,7 @@ export function createContext({ db, config, mailer }) {
     reportDefs: new Repo(db, 'report_defs', { json: ['config'] }),
     templates: new Repo(db, 'templates'),
   };
-  const ctx = { db, config, mailer, repos, access: createAccess(db), auth: createAuthService({ db, config }) };
+  const ctx = { db, config, mailer, repos, access: createAccess(db), workspaces: createWorkspaces(db), auth: createAuthService({ db, config }) };
   ctx.notifier = createNotifier(ctx);
   return ctx;
 }
@@ -43,7 +45,7 @@ export function createApp(ctx) {
   app.use('/api', requireAppHeader, loadUser(ctx.db));
 
   app.use('/api/auth', authRoutes(ctx));
-  app.use('/api', requireAuth);
+  app.use('/api', requireAuth, ctx.workspaces.middleware);
   app.use('/api/me', meRoutes(ctx));
   app.use('/api/data', dataRoutes(ctx));
   app.use('/api/users', userRoutes(ctx));
@@ -53,6 +55,7 @@ export function createApp(ctx) {
   app.use('/api/notifications', notificationRoutes(ctx));
   app.use('/api/reports', reportRoutes(ctx));
   app.use('/api/templates', templateRoutes(ctx));
+  app.use('/api/workspaces', workspaceRoutes(ctx));
   app.use('/api', (req, res) => res.status(404).json({ error: 'غير موجود' }));
 
   app.use('/vendor/chart.umd.min.js', (req, res) => res.sendFile(join(ROOT, 'node_modules/chart.js/dist/chart.umd.js')));

@@ -54,5 +54,10 @@ A({ kind: 'task', text: 'متابعة رد عبدالله على الخصم', co
 A({ kind: 'call', text: 'اتصال تعريفي، مهتمة بالباقة التعليمية', contactId: c5.id, ownerId: salman, createdAt: daysAgo(24) });
 A({ kind: 'task', text: 'تجديد عقد نقليات الشمال قبل نهاية السنة', contactId: c8.id, ownerId: salman, dueAt: inHours(24 * 10), createdAt: daysAgo(3) });
 
+const title = db.prepare('UPDATE users SET job_title = ? WHERE id = ?');
+title.run('مدير المبيعات', noura);
+title.run('مندوب مبيعات (Sales)', khaled);
+title.run('ما قبل البيع (Pre-sales)', salman);
+
 console.info('Sample data added.');
 console.info(`Sample employees (password ${PASSWORD}): noura@demo.sa (manager), khaled@demo.sa and salman@demo.sa (sales).`);

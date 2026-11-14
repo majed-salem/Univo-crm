@@ -2,14 +2,17 @@ import { $, esc, icon, STAR } from '../lib/dom.js';
 import { inRange } from '../lib/dates.js';
 import * as api from '../lib/api.js';
 import { ui, data, can, userName, ownerNames, saveFilters, rerender, reload } from '../state.js';
-import { onClick, onChange, onInput, onAnyClick } from '../actions.js';
+import { onClick, onInput, onAnyClick } from '../actions.js';
 import { rangeControl, resolved } from '../ui/daterange.js';
 import { drawReportChart } from '../ui/charts.js';
 import { showModal, closeModal, confirmClick } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
-import { BUILTIN_GROUPS, CUSTOM, customKind, describeCustom, runCustom } from '../reports/definitions.js';
+import { BUILTIN_GROUPS, CUSTOM, customKind, describeCustom, runCustom, normalizeConfig, stages, statuses, sources } from '../reports/definitions.js';
+import { activeUsers } from '../state.js';
+import { destroyChart } from '../ui/charts.js';
 
 const P = ui.picker;
+let srcOpen = false;
 
 function groups() {
   const custom = data.reportDefs.map((r) => ({ id: `cr:${r.id}`, title: r.name, src: describeCustom(r.config), def: r, run: (ctx) => runCustom(r.config, ctx) }));
@@ -55,7 +58,7 @@ export function render() {
       </div>
     </div>
     <button class="pk-star big ${isFav(r.id) ? 'fav' : ''}" data-act="toggleFav" data-v="${esc(r.id)}" aria-pressed="${isFav(r.id)}" aria-label="المفضلة">${STAR}</button>
-    <span class="iconbtn" title="${esc(r.src)}" aria-label="${esc(r.src)}">${icon('db', 17)}</span>
+    <div class="src-wrap"><button class="btn sm" data-act="srcToggle" aria-expanded="${srcOpen}">${icon('db', 15)}مصدر البيانات</button>${srcOpen ? `<div class="src-pop">${esc(r.src)}</div>` : ''}</div>
     <span class="grow"></span>
     ${r.def ? `<button class="iconbtn need-cr" data-act="customEdit" aria-label="تعديل التقرير">${icon('edit')}</button><button class="iconbtn need-cr" data-act="customDelete" aria-label="حذف التقرير">${icon('trash')}</button>` : ''}
     ${r.fixedPeriod ? '' : rangeControl('reports')}
@@ -94,35 +97,67 @@ function setPicker(open) {
   }
 }
 
-// ---- custom report builder ----
+// ---- custom report builder: choices on one side, live preview on the other ----
 let draft = null;
-function openBuilder(def) {
-  draft = def ? { id: def.id, name: def.name, ...def.config } : { id: null, name: '', src: 'deals', group: 'stage', metric: 'count', status: 'all', source: 'all', dateField: 'createdAt', chart: 'bar' };
-  renderBuilder();
-}
-function renderBuilder() {
-  const nameEl = $('#cr_name');
-  if (nameEl) draft.name = nameEl.value;
-  const kind = customKind(draft.src);
-  const groupsForKind = CUSTOM.groups[kind];
-  if (!groupsForKind.some((g) => g[0] === draft.group)) draft.group = groupsForKind[0][0];
-  if (kind !== 'deals') Object.assign(draft, { metric: 'count', status: 'all', dateField: 'createdAt' });
-  const sel = (k, opts, l) => `<label>${l}<select data-cr="${k}" id="cr_${k}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${String(draft[k]) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-  showModal(`<h2>${draft.id ? 'تعديل التقرير' : 'تقرير مخصص جديد'}</h2><div class="form">
-    <label class="full">اسم التقرير *<input id="cr_name" value="${esc(draft.name)}" placeholder="مثال: مبيعات واتساب حسب المسؤول" maxlength="120"></label>
-    ${sel('src', CUSTOM.sources, 'مصدر البيانات')}${sel('group', groupsForKind, 'التجميع حسب')}
-    ${kind === 'deals' ? sel('status', CUSTOM.statuses, 'حالة الصفقات') + sel('metric', CUSTOM.metrics, 'المقياس') + sel('dateField', CUSTOM.dateFields, 'الفترة تُحسب حسب') : ''}
-    ${sel('source', CUSTOM.sourceFilter(), 'فلتر مصدر العميل')}${sel('chart', CUSTOM.charts, 'شكل العرض')}
-    <div class="note full">${esc(describeCustom(draft))}</div><div class="err" id="formErr"></div></div>
-    <div class="form-foot"><button class="btn" data-act="closeModal">إلغاء</button><button class="btn pri" data-act="customSave">حفظ التقرير</button></div>`);
+const previewCtx = () => ({ inRange: (v) => inRange(v, resolved('reports')), own: () => true });
+
+function chipGroup(key, options, single = false) {
+  const val = draft[key];
+  return `<div class="chips">${options.map(([v, l]) => {
+    const on = single ? val === v : val.includes(v);
+    return `<button type="button" class="chip" data-act="crChip" data-k="${key}" data-v="${esc(v)}" data-single="${single ? 1 : ''}" aria-pressed="${on}">${esc(l)}</button>`;
+  }).join('')}</div>`;
 }
 
-onChange((el) => {
-  if (!el.dataset.cr || !draft) return false;
-  draft[el.dataset.cr] = el.value;
-  renderBuilder();
-  return true;
-});
+function builderBody() {
+  draft = { ...draft, ...normalizeConfig(draft) };
+  const kind = customKind(draft.src);
+  const sec = (title, hint, html) => `<section class="cr-sec"><h4>${title}${hint ? `<span class="rs"> ${hint}</span>` : ''}</h4>${html}</section>`;
+  return `
+    ${sec('1. من وين يسحب', '', chipGroup('src', CUSTOM.sources, true))}
+    ${sec('2. التجميع حسب', '', chipGroup('group', CUSTOM.groups[kind], true))}
+    ${kind === 'deals' ? sec('3. المقاييس', '(اختر واحد أو أكثر)', chipGroup('metrics', CUSTOM.metrics)) : ''}
+    ${kind === 'deals' ? sec('المراحل', '(بدون اختيار = الكل)', chipGroup('stages', stages().map((x) => [x.key, x.label]))) : ''}
+    ${kind === 'contacts' ? sec('الحالات', '(بدون اختيار = الكل)', chipGroup('statuses', [...statuses().map((x) => [x.key, x.label]), ['converted', 'عميل']])) : ''}
+    ${sec('المصادر', '(بدون اختيار = الكل)', chipGroup('sources', sources().map((x) => [x, x])))}
+    ${sec('المسؤولين', '(بدون اختيار = الكل)', chipGroup('owners', activeUsers().map((u) => [u.id, u.name])))}
+    ${kind === 'deals' ? sec('الفترة تُحسب حسب', '', chipGroup('dateField', CUSTOM.dateFields, true)) : ''}
+    ${sec('شكل العرض', '', chipGroup('chart', CUSTOM.charts, true))}`;
+}
+
+function previewHtml() {
+  const res = runCustom(draft, previewCtx());
+  const rows = res.rows.slice(0, 8);
+  return `<div class="rs" style="white-space:normal">${esc(describeCustom(draft))}</div>
+    <div class="rep-sum" style="padding:8px 0">${res.sum.map((x) => `<div><b class="num">${esc(x[1])}</b><span>${esc(x[0])}</span></div>`).join('')}</div>
+    ${res.chart ? '<div class="chart-box" style="height:200px"><canvas id="chPreview"></canvas></div>' : ''}
+    <div class="tbl-wrap">${rows.length ? `<table><thead><tr>${res.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((c, i) => `<td class="${i ? 'num' : 'name'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>${res.rows.length > 8 ? `<div class="rs" style="padding:6px">و ${res.rows.length - 8} صفوف أخرى</div>` : ''}` : '<div class="empty">لا توجد بيانات بهذه الاختيارات</div>'}</div>`;
+}
+
+function refreshBuilder() {
+  const opts = $('#crOpts'), prev = $('#crPreview');
+  if (!opts || !prev) return;
+  const sc = opts.scrollTop;
+  opts.innerHTML = builderBody();
+  opts.scrollTop = sc;
+  destroyChart('chPreview');
+  prev.innerHTML = previewHtml();
+  const res = runCustom(draft, previewCtx());
+  if (res.chart) drawReportChart('chPreview', res.chart);
+}
+
+function openBuilder(def) {
+  draft = def ? { id: def.id, name: def.name, ...normalizeConfig(def.config) } : { id: null, name: '', ...normalizeConfig({ src: 'deals', group: 'stage', metrics: ['count', 'sum'] }) };
+  showModal(`<div class="cr-head"><h2>${draft.id ? 'تعديل التقرير' : 'تقرير مخصص جديد'}</h2><input id="cr_name" class="field" value="${esc(draft.name)}" placeholder="اسم التقرير، مثال: مبيعات واتساب حسب المسؤول" maxlength="120"></div>
+    <div class="cr-grid"><div class="cr-opts" id="crOpts"></div><div class="cr-preview"><div class="pk-h" style="padding:0 0 6px">معاينة مباشرة (${esc(rangeLabelFor())})</div><div id="crPreview"></div></div></div>
+    <div class="err" id="formErr" style="padding:0 20px"></div>
+    <div class="form-foot"><button class="btn" data-act="closeModal">إلغاء</button><button class="btn pri" data-act="customSave">حفظ التقرير</button></div>`, { onClose: () => rerender() });
+  document.querySelector('.modal-card').classList.add('wide');
+  refreshBuilder();
+}
+const rangeLabelFor = () => document.querySelector('.dr-btn .rt')?.textContent || 'كل الفترات';
+
+
 onInput((el) => {
   if (el.id !== 'repQ') return false;
   P.q = el.value;
@@ -134,7 +169,10 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'repQ' && e.key === 'Enter') { e.preventDefault(); $('#pkList .pk-name')?.click(); }
   if (e.key === 'Escape' && P.open) setPicker(false);
 });
-onAnyClick((e) => { if (P.open && !e.target.closest('.rep-pick')) setPicker(false); });
+onAnyClick((e) => {
+  if (P.open && !e.target.closest('.rep-pick')) setPicker(false);
+  if (srcOpen && !e.target.closest('.src-wrap')) { srcOpen = false; rerender(); }
+});
 
 onClick({
   pickToggle() { setPicker(!P.open); },
@@ -156,6 +194,18 @@ onClick({
     try { await (on ? api.del(`/reports/favorites/${encodeURIComponent(key)}`) : api.put(`/reports/favorites/${encodeURIComponent(key)}`)); }
     catch (e) { toast(e.message); await reload(); }
   },
+  srcToggle() { srcOpen = !srcOpen; rerender(); },
+  crChip(el) {
+    const { k, v } = el.dataset;
+    if (el.dataset.single) draft[k] = v;
+    else {
+      const list = draft[k].includes(v) ? draft[k].filter((x) => x !== v) : [...draft[k], v];
+      if (k === 'metrics' && !list.length) return; // keep at least one metric
+      draft[k] = list;
+    }
+    if (k === 'src') draft = { ...draft, ...normalizeConfig({ ...draft, group: '' }) };
+    refreshBuilder();
+  },
   customNew() { setPicker(false); openBuilder(null); },
   customEdit() { const r = current().r; if (r.def) openBuilder(r.def); },
   customDelete(el) {
@@ -168,7 +218,9 @@ onClick({
   async customSave() {
     draft.name = $('#cr_name')?.value.trim() || '';
     if (!draft.name) { $('#formErr').textContent = 'اكتب اسم التقرير'; return; }
-    const { id, name, ...config } = draft;
+    const { id, name, ...rest } = draft;
+    const config = normalizeConfig(rest);
+    delete config.metric; delete config.status; delete config.source;
     try {
       const saved = id ? await api.patch(`/reports/${id}`, { name, config }) : await api.post('/reports', { name, config });
       closeModal();

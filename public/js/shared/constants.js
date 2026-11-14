@@ -3,17 +3,17 @@
 export const LEAD_STATUSES = [
   { key: 'new', label: 'جديد', tone: 'info' },
   { key: 'contacted', label: 'تم التواصل', tone: 'warn' },
-  { key: 'qualified', label: 'مؤهل', tone: 'acc' },
-  { key: 'unqualified', label: 'غير مؤهل', tone: 'bad' },
+  { key: 'qualified', label: 'مهتم', tone: 'acc' },
+  { key: 'unqualified', label: 'غير مهتم', tone: 'bad' },
 ];
 
 export const DEAL_STAGES = [
-  { key: 'qualification', label: 'تأهيل', probability: 10 },
-  { key: 'needs', label: 'تحليل الاحتياج', probability: 25 },
+  { key: 'qualification', label: 'فرصة جديدة', probability: 10 },
+  { key: 'needs', label: 'دراسة الاحتياج', probability: 25 },
   { key: 'proposal', label: 'عرض سعر', probability: 50 },
   { key: 'negotiation', label: 'تفاوض', probability: 75 },
-  { key: 'won', label: 'مغلقة - ربح', probability: 100 },
-  { key: 'lost', label: 'مغلقة - خسارة', probability: 0 },
+  { key: 'won', label: 'مكسوبة', probability: 100 },
+  { key: 'lost', label: 'خاسرة', probability: 0 },
 ];
 export const OPEN_STAGES = ['qualification', 'needs', 'proposal', 'negotiation'];
 export const CLOSED_STAGES = ['won', 'lost'];
@@ -48,10 +48,11 @@ export const PERMISSIONS = [
   { key: 'whatsapp', label: 'إرسال واتساب' },
   { key: 'manageUsers', label: 'إدارة الموظفين والصلاحيات' },
   { key: 'manageTemplates', label: 'إدارة قوالب واتساب' },
+  { key: 'manageWorkspace', label: 'إعدادات المساحة والمسميات' },
 ];
 
 export const ROLE_PERMISSIONS = {
-  admin: { viewAll: true, edit: true, delete: true, assign: true, reports: true, customReports: true, whatsapp: true, manageUsers: true, manageTemplates: true },
+  admin: { viewAll: true, edit: true, delete: true, assign: true, reports: true, customReports: true, whatsapp: true, manageUsers: true, manageTemplates: true, manageWorkspace: true },
   manager: { viewAll: true, edit: true, delete: true, assign: true, reports: true, customReports: true, whatsapp: true, manageUsers: false, manageTemplates: true },
   sales: { viewAll: false, edit: true, delete: false, assign: false, reports: true, customReports: false, whatsapp: true, manageUsers: false, manageTemplates: false },
   viewer: { viewAll: true, edit: false, delete: false, assign: false, reports: true, customReports: false, whatsapp: false, manageUsers: false, manageTemplates: false },
@@ -71,8 +72,23 @@ export const NOTIFICATION_TYPES = [
   { key: 'deal_assigned', label: 'إسناد صفقة لي', emailDefault: true },
   { key: 'task_assigned', label: 'إسناد مهمة لي', emailDefault: true },
   { key: 'task_due', label: 'تذكير بموعد مهمة', emailDefault: true },
-  { key: 'deal_closed', label: 'إغلاق صفقة (ربح أو خسارة)', emailDefault: false },
+  { key: 'deal_closed', label: 'إغلاق صفقة (مكسوبة أو خاسرة)', emailDefault: false },
+  { key: 'change_request', label: 'طلبات تعديل بيانات الموظفين (للمدراء)', emailDefault: true },
+  { key: 'request_decided', label: 'الرد على طلب تعديل بياناتي', emailDefault: true },
 ];
+
+export const JOB_TITLES = ['قائد فريق (Team Leader)', 'مندوب مبيعات (Sales)', 'ما قبل البيع (Pre-sales)', 'تهيئة العملاء (Onboarding)', 'خدمة العملاء', 'مدير المبيعات', 'تسويق', 'حسابات'];
+
+/**
+ * Workspace settings let each business rename stages and statuses and keep its own lists.
+ * These helpers fall back to the defaults above when nothing was customised.
+ */
+export const stageName = (settings, key) => settings?.stageLabels?.[key] || label(DEAL_STAGES, key);
+export const statusName = (settings, key) => settings?.statusLabels?.[key] || label(LEAD_STATUSES, key);
+export const sourceList = (settings) => (settings?.sources?.length ? settings.sources : SOURCES);
+export const lossReasonList = (settings) => (settings?.lossReasons?.length ? settings.lossReasons : LOSS_REASONS);
+/** A deal's probability: its own value when set, otherwise the stage default. */
+export const dealProbability = (d) => (d?.probability === null || d?.probability === undefined ? stageProbability(d?.stage) : +d.probability);
 
 export function defaultNotifyPrefs() {
   const email = {};

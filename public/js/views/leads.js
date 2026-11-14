@@ -2,7 +2,8 @@ import { esc } from '../lib/dom.js';
 import { fmtDateTime, ago } from '../lib/format.js';
 import { inRange } from '../lib/dates.js';
 import { ui, leads, userName, lastActivity, ownerNames } from '../state.js';
-import { LEAD_STATUSES, SOURCES } from '../shared/constants.js';
+import { statuses, sources } from '../labels.js';
+import { filterCombo } from '../ui/filters.js';
 import { rangeControl, resolved } from '../ui/daterange.js';
 import { leadPill } from '../ui/pills.js';
 
@@ -16,15 +17,15 @@ export function render() {
     && inRange(c.createdAt, range)
     && (!q || [c.name, c.company, c.phone, c.email, c.city].join(' ').toLowerCase().includes(q)));
   const list = base.filter((c) => F.leadSt === 'all' || c.status === F.leadSt);
-  const tabs = [['all', 'الكل', base.length], ...LEAD_STATUSES.map((s) => [s.key, s.label, base.filter((c) => c.status === s.key).length])];
+  const tabs = [['all', 'الكل', base.length], ...statuses().map((s) => [s.key, s.label, base.filter((c) => c.status === s.key).length])];
   const rows = list.map((c) => `<tr class="click" data-act="openRecord" data-type="contact" data-id="${c.id}">
     <td class="name">${esc(c.name)}</td><td>${esc(c.company || '—')}</td><td class="num" dir="ltr" style="text-align:end">${esc(c.phone || '—')}</td>
     <td>${esc(c.source || '—')}</td><td>${leadPill(c)}</td><td>${esc(userName(c.ownerId) || '—')}</td><td class="num">${fmtDateTime(c.createdAt)}</td><td>${ago(lastActivity(c.id))}</td></tr>`).join('');
   return `
   <div class="toolbar">
     <input class="field" id="fLeadQ" data-f="leadQ" value="${esc(F.leadQ)}" placeholder="بحث في الليدات" style="max-width:260px;flex:1">
-    <select class="field" data-f="leadSrc" aria-label="المصدر"><option value="all">كل المصادر</option>${SOURCES.map((s) => `<option ${F.leadSrc === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-    <select class="field" data-f="leadOwner" aria-label="المسؤول"><option value="all">كل المسؤولين</option>${ownerNames().map((s) => `<option ${F.leadOwner === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+    ${filterCombo('leadSrc', 'كل المصادر', sources())}
+    ${filterCombo('leadOwner', 'كل المسؤولين', ownerNames())}
     ${rangeControl('leads')}
     <span class="grow"></span>
     <button class="btn pri need-edit" data-act="newLead">ليد جديد</button>

@@ -4,6 +4,11 @@ export class ApiError extends Error {
 }
 
 let onUnauthorized = () => {};
+
+const WS_KEY = 'amali-workspace';
+/** The workspace this browser is working in (sent with every request). */
+export function workspaceId() { try { return localStorage.getItem(WS_KEY) || ''; } catch { return ''; } }
+export function setWorkspaceId(id) { try { localStorage.setItem(WS_KEY, id); } catch { /* storage unavailable */ } }
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
 export async function api(method, path, body) {
@@ -12,7 +17,7 @@ export async function api(method, path, body) {
     res = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'amali' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'amali', ...(workspaceId() ? { 'X-Workspace': workspaceId() } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

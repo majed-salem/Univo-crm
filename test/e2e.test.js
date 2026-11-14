@@ -28,6 +28,12 @@ async function newPage(viewport = { width: 1280, height: 860 }) {
   page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_TUNNEL|ERR_NAME|net::/.test(m.text())) page.errors.push(m.text()); });
   return page;
 }
+/** Opens a searchable dropdown, types to filter, and picks the first match. */
+async function pickCombo(page, id, text) {
+  await page.click(`[data-cb="${id}"] .cb-btn`);
+  await page.fill(`[data-cb="${id}"] .cb-q`, text);
+  await page.click(`[data-cb="${id}"] .cb-opt`);
+}
 async function login(page, email, password = PW) {
   await page.goto(srv.base);
   await page.fill('[name=email]', email);
@@ -56,8 +62,8 @@ test('admin adds a lead assigned to a rep; the rep gets a notification', async (
   await page.click('[data-act=newLead]');
   await page.fill('#ff_name', 'شركة الاختبار');
   await page.fill('#ff_phone', '0551112222');
-  await page.selectOption('#ff_source', 'واتساب');
-  await page.selectOption('#ff_ownerId', ids.sales);
+  await pickCombo(page, 'ff_source', 'واتساب');
+  await pickCombo(page, 'ff_ownerId', 'خالد');
   await page.click('#formSubmit');
   await page.waitForSelector('.drawer h2:has-text("شركة الاختبار")');
 
@@ -97,7 +103,7 @@ test('a rep cannot see other reps’ records or the employees screen', async () 
   await page.evaluate(() => { location.hash = 'settings'; });
   await page.waitForFunction(() => document.querySelector('#pageTitle')?.textContent === 'الإعدادات');
   const tabs = await page.$$eval('.tabs button', (els) => els.map((e) => e.textContent));
-  assert.deepEqual(tabs, ['حسابي']);
+  assert.deepEqual(tabs, ['ملفي']);
   await page.close();
 });
 
@@ -220,10 +226,154 @@ test('phone width: no sideways scrolling, bottom navigation shown', async () => 
 test('logout returns to the sign-in screen and the session is gone', async () => {
   const page = await newPage();
   await login(page, 'admin@e2e.sa');
-  await page.waitForSelector('[data-act=logout]');
-  await page.click('[data-act=logout]');
+  await page.waitForSelector('.me-btn.at-rail');
+  await page.click('.me-btn.at-rail');
+  await page.click('.pf [data-act=logout]');
   await page.waitForSelector('#loginForm');
   await page.reload();
   await page.waitForSelector('#loginForm');
   await page.close();
+});
+
+test('search by phone in any format shows the lead, its deal and its tasks, labelled', async () => {
+  const c = srv.ctx.repos.contacts.insert({ type: 'lead', status: 'new', name: 'منصور البحث', phone: '0559998877', ownerId: ids.admin });
+  srv.ctx.repos.deals.insert({ title: 'صفقة منصور', contactId: c.id, amount: 5000, stage: 'proposal', ownerId: ids.admin });
+  srv.ctx.repos.activities.insert({ kind: 'task', text: 'اتصال بمنصور', contactId: c.id, ownerId: ids.admin, byId: ids.admin, dueAt: new Date(Date.now() + 864e5).toISOString() });
+  const page = await newPage();
+  await login(page, 'admin@e2e.sa');
+  await page.waitForSelector('.nav');
+  await page.fill('#gSearch', '+966 55 999 8877');
+  await page.waitForSelector('#gResults .sr');
+  const text = await page.textContent('#gResults');
+  for (const s of ['منصور البحث', 'صفقة منصور', 'اتصال بمنصور', 'ليد', 'صفقة', 'مهمة']) assert.ok(text.includes(s), `missing ${s}`);
+  await page.click('#gResults .sr:has-text("صفقة منصور")');
+  await page.waitForSelector('.drawer h2:has-text("صفقة منصور")');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('record panel: expand to full screen and edit values in place', async () => {
+  const page = await newPage();
+  await login(page, 'admin@e2e.sa');
+  await page.waitForSelector('.nav');
+  await page.fill('#gSearch', 'صفقة منصور');
+  await page.click('#gResults .sr:has-text("صفقة منصور")');
+  await page.waitForSelector('.drawer');
+  await page.click('[data-act=toggleFull]');
+  assert.ok(await page.$eval('.drawer', (el) => el.classList.contains('full')));
+  await page.click('.ie[data-field=amount]');
+  await page.fill('#ieInput', '7500');
+  await page.press('#ieInput', 'Enter');
+  await page.waitForSelector('.ie[data-field=amount]:has-text("7,500")');
+  await page.click('.ie[data-field=probability]');
+  await page.fill('#ieInput', '90');
+  await page.press('#ieInput', 'Enter');
+  await page.waitForSelector('.ie[data-field=probability]:has-text("90%")');
+  await page.click('.ie[data-field=createdAt]');
+  await page.fill('#ieInput', '2026-01-02T09:15');
+  await page.click('[data-act=ieSave]');
+  await page.waitForSelector('.ie[data-field=createdAt]:has-text("2 يناير")');
+  await page.click('[data-act=toggleFull]');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('custom report: multiple choices with a live preview before saving', async () => {
+  const page = await newPage();
+  await login(page, 'admin@e2e.sa');
+  await page.waitForSelector('.nav');
+  await page.evaluate(() => { location.hash = 'reports'; });
+  await page.click('.rep-btn');
+  await page.click('[data-act=customNew]');
+  await page.waitForSelector('#crPreview table');
+  await page.click('[data-act=crChip][data-k=group][data-v=owner]');
+  await page.click('[data-act=crChip][data-k=metrics][data-v=weighted]');
+  await page.waitForFunction(() => document.querySelector('#crPreview thead').textContent.includes('القيمة المرجّحة'));
+  assert.ok((await page.textContent('#crPreview thead')).includes('المسؤول'));
+  await page.fill('#cr_name', 'المرجّح حسب المسؤول');
+  await page.click('[data-act=customSave]');
+  await page.waitForFunction(() => document.querySelector('.rep-btn .rt').textContent.includes('المرجّح حسب المسؤول'));
+  await page.click('[data-act=srcToggle]');
+  assert.ok((await page.textContent('.src-pop')).includes('يسحب من'));
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('templates: insert customer fields with buttons', async () => {
+  const page = await newPage();
+  await login(page, 'admin@e2e.sa');
+  await page.waitForSelector('.nav');
+  await page.evaluate(() => { location.hash = 'settings/templates'; });
+  await page.click('[data-act=templateNew]');
+  await page.fill('#ff_name', 'ترحيب قصير');
+  await page.fill('#ff_body', 'هلا ');
+  await page.click('[data-act=insertVar][data-v="{الاسم}"]');
+  await page.type('#ff_body', '، معك ');
+  await page.click('[data-act=insertVar][data-v="{الموظف}"]');
+  assert.equal(await page.inputValue('#ff_body'), 'هلا {الاسم}، معك {الموظف}');
+  await page.click('#formSubmit');
+  await page.waitForSelector('.tpl:has-text("ترحيب قصير")');
+  await page.close();
+});
+
+test('profile: employee cannot rename themselves, requests a change, admin is notified', async () => {
+  const rep = await newPage({ width: 820, height: 1180 });
+  await login(rep, 'sales@e2e.sa');
+  await rep.waitForSelector('.me-btn.at-top');
+  await rep.click('.me-btn.at-top');
+  await rep.waitForSelector('.pf');
+  assert.ok(await rep.isVisible('.pf [data-act=logout]'), 'logout visible on tablet');
+  await rep.click('.pf [data-act=requestChange]');
+  await rep.selectOption('#ff_field', 'jobTitle');
+  await rep.fill('#ff_value', 'قائد فريق (Team Leader)');
+  await rep.click('#formSubmit');
+  await rep.waitForSelector('.toast:has-text("تم إرسال الطلب")');
+  await rep.close();
+
+  const admin = await newPage();
+  await login(admin, 'admin@e2e.sa');
+  await admin.waitForSelector('.badge');
+  await admin.click('[data-act=bellToggle]');
+  await admin.click('.nt-item:has-text("يطلب تعديل")');
+  await admin.waitForSelector('[data-act=decideRequest][data-d=approve]');
+  await admin.click('[data-act=decideRequest][data-d=approve]');
+  await admin.waitForSelector('td:has-text("قائد فريق")');
+  assert.deepEqual(admin.errors, []);
+  await admin.close();
+});
+
+test('workspaces: rename stages, create a second workspace and switch', async () => {
+  const page = await newPage();
+  await login(page, 'admin@e2e.sa');
+  await page.waitForSelector('.nav');
+  await page.evaluate(() => { location.hash = 'settings/workspace'; });
+  await page.fill('[data-stage=won]', 'تم التعاقد');
+  await page.click('[data-act=saveWorkspace]');
+  await page.waitForSelector('.toast:has-text("تم حفظ")');
+  await page.evaluate(() => { location.hash = 'deals'; });
+  await page.waitForSelector('.col-h b:has-text("تم التعاقد")');
+  await page.evaluate(() => { location.hash = 'settings/workspace'; });
+  await page.click('[data-act=newWorkspace]');
+  await page.fill('#ff_name', 'متجر الملابس');
+  await page.click('#formSubmit');
+  await page.waitForFunction(() => document.querySelector('#wsName')?.textContent === 'متجر الملابس');
+  await page.click('.me-btn.at-rail');
+  await page.click('.pf [data-act=switchWorkspace]:not([aria-pressed=true])');
+  await page.waitForFunction(() => document.querySelector('#wsName')?.textContent !== 'متجر الملابس');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('tablet sizes: no sideways scrolling', async () => {
+  for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
+    const page = await newPage(viewport);
+    await login(page, 'admin@e2e.sa');
+    await page.waitForSelector('.kpis, .empty-big');
+    for (const r of ['dashboard', 'leads', 'deals', 'reports', 'settings']) {
+      await page.evaluate((h) => { location.hash = h; }, r);
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `${r} at ${viewport.width}px`);
+    }
+    await page.close();
+  }
 });

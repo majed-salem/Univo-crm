@@ -5,6 +5,7 @@ import * as api from './lib/api.js';
 
 export const data = {
   ready: false, me: null,
+  workspace: null, workspaces: [], members: [],
   contacts: [], deals: [], activities: [], users: [], templates: [], reportDefs: [], favorites: [], unread: 0,
   notifications: [],
 };
@@ -41,6 +42,7 @@ export function rerender() {
 export async function reload() {
   const d = await api.get('/data');
   Object.assign(data, d, { ready: true });
+  if (d.workspace) api.setWorkspaceId(d.workspace.id);
   rerender();
 }
 
@@ -49,8 +51,10 @@ export const can = (perm) => !!data.me?.perms?.[perm];
 // ---- lookups and derived lists ----
 export const contact = (id) => data.contacts.find((c) => c.id === id);
 export const deal = (id) => data.deals.find((d) => d.id === id);
-export const userName = (id) => (id ? data.users.find((u) => u.id === id)?.name || 'موظف سابق' : '');
-export const activeUsers = () => data.users.filter((u) => u.active);
+export const user = (id) => data.users.find((u) => u.id === id);
+export const userName = (id) => (id ? user(id)?.name || 'موظف سابق' : '');
+/** Active employees who can work in the current workspace (for "assigned to" pickers). */
+export const activeUsers = () => data.users.filter((u) => u.active && data.members.includes(u.id));
 export const leads = () => data.contacts.filter((c) => c.type !== 'customer');
 export const customers = () => data.contacts.filter((c) => c.type === 'customer');
 export function lastActivity(contactId) {
@@ -64,3 +68,12 @@ export function dealLastActivity(d) {
   return t;
 }
 export const ownerNames = () => [...new Set(activeUsers().map((u) => u.name))].sort((a, b) => a.localeCompare(b, 'ar'));
+
+/** Photo or initials for an employee. */
+export function avatar(u, size = 34) {
+  const name = u?.name || '؟';
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px`;
+  if (u?.avatarVersion) return `<img class="av" style="${style};object-fit:cover" src="/api/users/${encodeURIComponent(u.id)}/avatar?v=${encodeURIComponent(u.avatarVersion)}" alt="">`;
+  const ini = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
+  return `<span class="av" style="${style}">${ini.replace(/[<>&"]/g, '')}</span>`;
+}

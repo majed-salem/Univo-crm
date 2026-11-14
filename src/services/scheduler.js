@@ -18,6 +18,7 @@ export function createScheduler({ db, notifier, config }) {
       notifier.notify({
         userId: t.owner_id || t.by_id,
         type: 'task_due',
+        workspaceId: t.workspace_id,
         title: overdue ? `مهمة متأخرة: ${t.text}` : `تذكير بمهمة: ${t.text}`,
         body: `الموعد: ${when}${t.contact_name ? `\nالعميل: ${t.contact_name}` : ''}`,
         link: t.contact_id ? `#contact/${t.contact_id}` : '#tasks',

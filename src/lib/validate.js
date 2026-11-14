@@ -2,7 +2,7 @@ import { badRequest } from './errors.js';
 
 /**
  * Picks and coerces the fields named in `schema` from `body`.
- * Field spec: { type: 'string'|'text'|'number'|'boolean'|'enum'|'date'|'datetime'|'id'|'email'|'object',
+ * Field spec: { type: 'string'|'text'|'number'|'boolean'|'enum'|'date'|'datetime'|'id'|'email'|'list'|'object',
  *               label, required, max, min, values, nullable }
  * With `partial`, missing fields are skipped (PATCH); otherwise required fields must be present.
  */
@@ -48,6 +48,7 @@ function coerce(value, spec, key) {
       const n = Number(value);
       if (!Number.isFinite(n)) throw badRequest(`"${name}" لازم يكون رقم`);
       if (spec.min !== undefined && n < spec.min) throw badRequest(`"${name}" أقل من المسموح`);
+      if (spec.max !== undefined && n > spec.max) throw badRequest(`"${name}" أكبر من المسموح`);
       return n;
     }
     case 'boolean':
@@ -65,6 +66,9 @@ function coerce(value, spec, key) {
     }
     case 'id':
       if (typeof value !== 'string' || value.length > 100) throw badRequest(`"${name}" غير صحيح`);
+      return value;
+    case 'list':
+      if (!Array.isArray(value) || value.length > 100 || value.some((v) => typeof v !== 'string' || v.length > 100)) throw badRequest(`"${name}" غير صحيح`);
       return value;
     case 'object':
       if (typeof value !== 'object' || Array.isArray(value)) throw badRequest(`"${name}" غير صحيح`);

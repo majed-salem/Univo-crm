@@ -16,8 +16,10 @@ export const contactSchema = {
   notes: { type: 'text', label: 'ملاحظات' },
   ownerId: { type: 'id', label: 'المسؤول', nullable: true },
 };
+// Only on edit: correcting when a record was really created.
+const editOnly = { createdAt: { type: 'datetime', label: 'تاريخ الإضافة', required: true } };
 
-export function contactRoutes({ db, repos, access, notifier }) {
+export function contactRoutes({ repos, access, notifier, workspaces }) {
   const r = Router();
   const contacts = repos.contacts;
 
@@ -27,7 +29,7 @@ export function contactRoutes({ db, repos, access, notifier }) {
     return c;
   };
   const announce = (c, actor) => notifier.notify({
-    userId: c.ownerId, actorId: actor.id, type: 'lead_assigned',
+    userId: c.ownerId, actorId: actor.id, workspaceId: c.workspaceId, type: 'lead_assigned',
     title: `تم إسناد ${c.type === 'customer' ? 'عميل' : 'ليد'} لك: ${c.name}`,
     body: [c.company, c.phone, c.source && `المصدر: ${c.source}`, `بواسطة: ${actor.name}`].filter(Boolean).join('\n'),
     link: `#contact/${c.id}`,
@@ -37,16 +39,16 @@ export function contactRoutes({ db, repos, access, notifier }) {
 
   r.post('/', requirePerm('edit'), asyncRoute(async (req, res) => {
     const body = parseBody(req.body, contactSchema);
-    const ownerId = resolveOwner(db, req.user, body.ownerId);
-    const c = contacts.insert({ status: 'new', ...body, type: 'lead', ownerId, createdBy: req.user.id });
+    const ownerId = resolveOwner(workspaces, req.user, body.ownerId);
+    const c = contacts.insert({ status: 'new', ...body, type: 'lead', ownerId, createdBy: req.user.id, workspaceId: req.user.workspaceId });
     announce(c, req.user);
     res.status(201).json(c);
   }));
 
   r.patch('/:id', requirePerm('edit'), asyncRoute(async (req, res) => {
     const cur = load(req);
-    const body = parseBody(req.body, contactSchema, { partial: true });
-    if ('ownerId' in body) body.ownerId = resolveOwner(db, req.user, body.ownerId, cur.ownerId);
+    const body = parseBody(req.body, { ...contactSchema, ...editOnly }, { partial: true });
+    if ('ownerId' in body) body.ownerId = resolveOwner(workspaces, req.user, body.ownerId, cur.ownerId);
     if (body.status === 'converted' && cur.type !== 'customer') Object.assign(body, { type: 'customer', convertedAt: new Date().toISOString() });
     const c = contacts.update(cur.id, body);
     if (c.ownerId !== cur.ownerId) announce(c, req.user);
@@ -60,8 +62,7 @@ export function contactRoutes({ db, repos, access, notifier }) {
   });
 
   r.delete('/:id', requirePerm('delete'), (req, res) => {
-    const cur = load(req);
-    contacts.remove(cur.id);
+    contacts.remove(load(req).id);
     res.json({ ok: true });
   });
 

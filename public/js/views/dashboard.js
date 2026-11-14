@@ -1,7 +1,8 @@
 import { esc, initials } from '../lib/dom.js';
 import { money, moneyShort, ago, fmtDate, fmtDateTime, monthKey, lastMonths, daysBetween } from '../lib/format.js';
 import { data, contact, leads, lastActivity, dealLastActivity } from '../state.js';
-import { OPEN_STAGES, DEAL_STAGES, label, stageProbability } from '../shared/constants.js';
+import { OPEN_STAGES, dealProbability } from '../shared/constants.js';
+import { stageLabel } from '../labels.js';
 import { barChart } from '../ui/charts.js';
 import { leadPill } from '../ui/pills.js';
 
@@ -35,7 +36,7 @@ export function render() {
   const newLeads = data.contacts.filter((c) => monthKey(c.createdAt) === mk).length;
   const prevLeads = data.contacts.filter((c) => monthKey(c.createdAt) === pmk).length;
   const open = data.deals.filter((d) => OPEN_STAGES.includes(d.stage));
-  const weighted = open.reduce((s, d) => s + ((+d.amount || 0) * stageProbability(d.stage)) / 100, 0);
+  const weighted = open.reduce((s, d) => s + ((+d.amount || 0) * dealProbability(d)) / 100, 0);
   const wonMonth = data.deals.filter((d) => d.stage === 'won' && d.closedAt && monthKey(d.closedAt) === mk);
   const wonPrev = amount(data.deals.filter((d) => d.stage === 'won' && d.closedAt && monthKey(d.closedAt) === pmk));
   const cutoff = Date.now() - 90 * 864e5;
@@ -52,7 +53,7 @@ export function render() {
   const recentHtml = recent.map((c) => `<div class="row" data-act="openRecord" data-type="contact" data-id="${c.id}"><span class="av">${esc(initials(c.name))}</span><div class="grow"><div class="rt">${esc(c.name)}</div><div class="rs">${esc([c.company, c.source].filter(Boolean).join(' · '))}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${leadPill(c)}<span class="rs">${ago(c.createdAt)}</span></div></div>`).join('');
 
   const maxStage = Math.max(1, ...OPEN_STAGES.map((k) => amount(open.filter((d) => d.stage === k))));
-  const pipe = OPEN_STAGES.map((k, i) => { const ds = open.filter((d) => d.stage === k); const v = amount(ds); return `<div class="bar-row"><span>${label(DEAL_STAGES, k)} <span class="rs num">(${ds.length})</span></span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxStage) * 100}%;background:var(--c${i + 1})"></div></div><span class="num">${moneyShort(v)}</span></div>`; }).join('');
+  const pipe = OPEN_STAGES.map((k, i) => { const ds = open.filter((d) => d.stage === k); const v = amount(ds); return `<div class="bar-row"><span>${stageLabel(k)} <span class="rs num">(${ds.length})</span></span><div class="bar-track"><div class="bar-fill" style="width:${(v / maxStage) * 100}%;background:var(--c${i + 1})"></div></div><span class="num">${moneyShort(v)}</span></div>`; }).join('');
 
   return `
   <section class="grid kpis">

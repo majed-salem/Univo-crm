@@ -1,15 +1,16 @@
 // Entry point: authentication flow, app shell, routing, global search and periodic refresh.
-import { $, esc, icon, initials, preserve } from './lib/dom.js';
+import { $, esc, icon, preserve } from './lib/dom.js';
 import * as api from './lib/api.js';
 import { ui, data, can, reload, setRenderer, rerender, saveFilters } from './state.js';
-import { ROLES, label } from './shared/constants.js';
 import { installDelegation, onClick, onInput, onAnyClick } from './actions.js';
 import { destroyCharts } from './ui/charts.js';
 import { bellHtml, refreshNotifications } from './ui/notifications.js';
 import { openDrawer, closeDrawer, refreshDrawer } from './ui/drawer.js';
 import { contactForm, dealForm, taskForm } from './ui/records.js';
 import { closeModal, modalOpen } from './ui/modal.js';
-import { leadPill, dealPill } from './ui/pills.js';
+import { searchResultsHtml } from './ui/search.js';
+import { profileButton, profilePanel, profileIsOpen } from './ui/profile.js';
+import './ui/combo.js';
 import { showLogin, showReset, showChangeTemp } from './views/auth.js';
 import * as dashboard from './views/dashboard.js';
 import * as leadsView from './views/leads.js';
@@ -63,7 +64,7 @@ api.setUnauthorizedHandler((err) => {
 function shell() {
   root.innerHTML = `<div class="app" id="app">
     <aside class="rail">
-      <div class="brand"><span class="brand-mark">${icon('whatsapp')}</span>عملائي</div>
+      <div class="brand"><span class="brand-mark">${icon('whatsapp')}</span><span>عملائي<span class="ws-name" id="wsName"></span></span></div>
       <nav class="nav" id="nav" aria-label="القائمة"></nav>
       <div class="rail-foot" id="railFoot"></div>
     </aside>
@@ -72,6 +73,7 @@ function shell() {
         <h1 id="pageTitle"></h1>
         <div class="search">${icon('search', 16)}<input id="gSearch" type="search" placeholder="ابحث باسم العميل، الجوال، الشركة أو الصفقة" autocomplete="off" aria-label="بحث"><div class="results" id="gResults" hidden></div></div>
         <div id="bellSlot"></div>
+        <div id="topMe" class="top-me"></div>
         <div class="menu-wrap need-edit">
           <button class="btn pri" data-act="newMenu" aria-haspopup="true">${icon('plus', 16)}إضافة</button>
           <div class="menu" id="newMenu" hidden><button data-act="newLead">ليد جديد</button><button data-act="newDeal">صفقة جديدة</button><button data-act="newTask">مهمة جديدة</button></div>
@@ -80,6 +82,7 @@ function shell() {
       <main class="view" id="view"></main>
     </div>
     <nav class="bottomnav" id="bottomnav" aria-label="القائمة"></nav>
+    <div id="profileRoot"></div>
     <div id="overlay"></div>
     <div id="modalRoot"></div>
   </div>`;
@@ -99,11 +102,14 @@ function render() {
   $('#nav').innerHTML = routes.map((r) => `<a href="#${r.key}" ${r === route ? 'aria-current="page"' : ''}>${icon(r.key)}${r.title}${counts[r.key] ? `<span class="cnt num">${counts[r.key]}</span>` : ''}</a>`).join('');
   $('#bottomnav').innerHTML = routes.map((r) => `<a href="#${r.key}" ${r === route ? 'aria-current="page"' : ''}>${icon(r.key, 20)}${r.title}</a>`).join('');
   $('#pageTitle').textContent = route.title;
-  $('#railFoot').innerHTML = `<div class="me"><span class="av">${esc(initials(data.me.name))}</span><div style="min-width:0"><div class="rt">${esc(data.me.name)}</div><div class="rs">${label(ROLES, data.me.role)}</div></div><button class="iconbtn" data-act="logout" aria-label="تسجيل الخروج" title="تسجيل الخروج">${icon('logout')}</button></div>`;
+  $('#railFoot').innerHTML = profileButton('rail');
+  $('#topMe').innerHTML = profileButton('top');
+  $('#profileRoot').innerHTML = profilePanel();
+  $('#wsName').textContent = data.workspace?.name || '';
   $('#bellSlot').innerHTML = bellHtml();
 
   route.view.beforeRender?.();
-  destroyCharts();
+  destroyCharts(['chPreview']);
   const view = $('#view');
   preserve(view, () => { view.innerHTML = route.view.render(); });
   route.view.after?.();
@@ -130,7 +136,12 @@ function routeFromHash() {
     openDrawer(record[1], record[2]);
     return;
   }
-  ui.route = ROUTES.some((r) => r.key === h) ? h : 'dashboard';
+  const [key, sub] = h.split('/');
+  if (key === 'profile') { ui.route = 'settings'; ui.F.setTab = 'account'; }
+  else {
+    ui.route = ROUTES.some((r) => r.key === key) ? key : 'dashboard';
+    if (key === 'settings' && sub) ui.F.setTab = sub;
+  }
   if (ui.drawer) closeDrawer();
   rerender();
   window.scrollTo(0, 0);
@@ -149,6 +160,7 @@ onClick({
   newLead() { $('#newMenu').hidden = true; contactForm(null, { onCreated: (c) => openDrawer('contact', c.id) }); },
   newDeal() { $('#newMenu').hidden = true; dealForm(null, {}, { onCreated: (d) => openDrawer('deal', d.id) }); },
   newTask() { $('#newMenu').hidden = true; taskForm(); },
+  goTasks() { location.hash = 'tasks'; },
   setF(el) { ui.F[el.dataset.k] = el.dataset.v; saveFilters(); rerender(); },
   async logout() {
     try { await api.post('/auth/logout'); } catch { /* already signed out */ }
@@ -162,15 +174,10 @@ onClick({
 onInput((el) => {
   if (el.dataset.f) { ui.F[el.dataset.f] = el.value; saveFilters(); rerender(); return true; }
   if (el.id === 'gSearch') {
-    const q = el.value.trim().toLowerCase();
     const box = $('#gResults');
-    if (!q) { box.hidden = true; return true; }
-    const cs = data.contacts.filter((c) => [c.name, c.company, c.phone, c.email].join(' ').toLowerCase().includes(q)).slice(0, 6);
-    const ds = data.deals.filter((d) => String(d.title).toLowerCase().includes(q)).slice(0, 4);
-    box.innerHTML = cs.map((c) => `<button data-act="openRecord" data-type="contact" data-id="${c.id}"><span>${esc(c.name)} <span class="rs">${esc(c.company || '')}</span></span>${leadPill(c)}</button>`).join('')
-      + ds.map((d) => `<button data-act="openRecord" data-type="deal" data-id="${d.id}"><span>${esc(d.title)}</span>${dealPill(d)}</button>`).join('')
-      || '<div class="empty">لا توجد نتائج</div>';
-    box.hidden = false;
+    const html = searchResultsHtml(el.value);
+    box.innerHTML = html;
+    box.hidden = !html;
     return true;
   }
   return false;
@@ -179,6 +186,7 @@ onInput((el) => {
 document.addEventListener('change', (e) => { if (e.target.dataset?.f && e.target.tagName === 'SELECT') { ui.F[e.target.dataset.f] = e.target.value; saveFilters(); rerender(); } });
 
 document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'gSearch' && e.key === 'Enter') { e.preventDefault(); $('#gResults .sr')?.click(); return; }
   if (e.key !== 'Escape') return;
   if (modalOpen()) closeModal();
   else if (ui.drawer) closeDrawer();

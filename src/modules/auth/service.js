@@ -58,6 +58,8 @@ export function createAuthService({ db, config }) {
       db.prepare(`INSERT INTO users (id, name, email, password_hash, role, permissions, notify_prefs, must_change_password, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, name, email.toLowerCase(), hashPassword(password), role, JSON.stringify(permissions), JSON.stringify(defaultNotifyPrefs()), mustChange ? 1 : 0, new Date().toISOString());
+      // New users join the default workspace; managers adjust memberships afterwards.
+      db.prepare("INSERT OR IGNORE INTO workspace_members (workspace_id, user_id) SELECT id, ? FROM workspaces WHERE id = 'ws-default'").run(id);
       return id;
     },
   };

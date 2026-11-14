@@ -2,7 +2,8 @@
 // ctx = { inRange(value), own(record) } so date range and "assigned to" filters apply uniformly.
 // result = { sum: [[label, value]], chart: {type, labels, sets, money} | null, cols, rows, foot }
 import { data, contact, userName } from '../state.js';
-import { LEAD_STATUSES, DEAL_STAGES, OPEN_STAGES, ACTIVITY_KINDS, SOURCES, label, stageProbability } from '../shared/constants.js';
+import { OPEN_STAGES, ACTIVITY_KINDS, label, stageProbability, dealProbability } from '../shared/constants.js';
+import { stageLabel, statusLabel, statuses, stages, sources } from '../labels.js';
 import { money, pct, sum, groupBy, lastMonths, monthKey, monthLabel, fmtDateTime, daysBetween, MONTHS } from '../lib/format.js';
 
 const ownerName = (x) => userName(x.ownerId) || 'بدون مسؤول';
@@ -20,9 +21,9 @@ export const BUILTIN_GROUPS = [
           const qual = cs.filter((c) => c.type === 'customer' || c.status === 'qualified');
           const cust = cs.filter((c) => c.type === 'customer');
           const won = cs.filter((c) => data.deals.some((d) => d.contactId === c.id && d.stage === 'won'));
-          const st = [['ليدات', cs.length], ['تم التواصل', contacted.length], ['مؤهل', qual.length], ['تحوّل لعميل', cust.length], ['صفقة رابحة', won.length]];
+          const st = [['ليدات', cs.length], [statusLabel('contacted'), contacted.length], [statusLabel('qualified'), qual.length], ['تحوّل لعميل', cust.length], [`صفقة ${stageLabel('won')}`, won.length]];
           return {
-            sum: [['إجمالي الليدات', cs.length], ['نسبة التحويل لعميل', pct(cust.length, cs.length)], ['نسبة الإغلاق الرابح', pct(won.length, cs.length)]],
+            sum: [['إجمالي الليدات', cs.length], ['نسبة التحويل لعميل', pct(cust.length, cs.length)], ['نسبة الإغلاق بنجاح', pct(won.length, cs.length)]],
             chart: { type: 'hbar', labels: st.map((x) => x[0]), sets: [{ label: 'العدد', data: st.map((x) => x[1]), color: 0 }] },
             cols: ['المرحلة', 'العدد', '% من الليدات', '% من المرحلة السابقة'],
             rows: st.map((x, i) => [x[0], x[1], pct(x[1], cs.length), i ? pct(x[1], st[i - 1][1]) : '—']),
@@ -52,7 +53,7 @@ export const BUILTIN_GROUPS = [
         id: 'leads-status', title: 'الليدات حسب الحالة', src: 'جهات الاتصال مجمّعة حسب "الحالة"، والفترة حسب تاريخ الإضافة',
         run(ctx) {
           const cs = contacts(ctx);
-          const rows = [...LEAD_STATUSES.map((s) => [s.label, cs.filter((c) => c.type !== 'customer' && c.status === s.key).length]), ['تحوّل لعميل', cs.filter((c) => c.type === 'customer').length]];
+          const rows = [...statuses().map((s) => [s.label, cs.filter((c) => c.type !== 'customer' && c.status === s.key).length]), ['تحوّل لعميل', cs.filter((c) => c.type === 'customer').length]];
           return {
             sum: [['إجمالي الليدات', cs.length]],
             chart: { type: 'bar', labels: rows.map((r) => r[0]), sets: [{ label: 'العدد', data: rows.map((r) => r[1]), color: 1 }] },
@@ -96,12 +97,12 @@ export const BUILTIN_GROUPS = [
         id: 'pipeline', title: 'خط المبيعات حسب المرحلة', src: 'الصفقات المفتوحة، القيمة المرجّحة = القيمة × احتمالية المرحلة، والفترة حسب تاريخ الإنشاء',
         run(ctx) {
           const ds = data.deals.filter((d) => OPEN_STAGES.includes(d.stage) && ctx.inRange(d.createdAt) && ctx.own(d));
-          const rows = OPEN_STAGES.map((k) => { const v = ds.filter((d) => d.stage === k); const a = sum(v, (d) => d.amount); return [label(DEAL_STAGES, k), v.length, a, stageProbability(k), (a * stageProbability(k)) / 100]; });
+          const rows = OPEN_STAGES.map((k) => { const v = ds.filter((d) => d.stage === k); const a = sum(v, (d) => d.amount); const w = sum(v, (d) => ((+d.amount || 0) * dealProbability(d)) / 100); return [stageLabel(k), v.length, a, stageProbability(k), w]; });
           const weighted = sum(rows, (r) => r[4]);
           return {
             sum: [['صفقات مفتوحة', ds.length], ['القيمة', money(sum(ds, (d) => d.amount))], ['القيمة المرجّحة', money(weighted)]],
             chart: { type: 'bar', labels: rows.map((r) => r[0]), sets: [{ label: 'القيمة', data: rows.map((r) => r[2]), color: 0 }, { label: 'المرجّحة', data: rows.map((r) => r[4]), color: 1 }], money: true },
-            cols: ['المرحلة', 'العدد', 'القيمة', 'الاحتمالية', 'القيمة المرجّحة'],
+            cols: ['المرحلة', 'العدد', 'القيمة', 'الاحتمالية الافتراضية', 'القيمة المرجّحة'],
             rows: rows.map((r) => [r[0], r[1], money(r[2]), `${r[3]}%`, money(r[4])]),
             foot: ['الإجمالي', ds.length, money(sum(ds, (d) => d.amount)), '', money(weighted)],
           };
@@ -164,7 +165,7 @@ export const BUILTIN_GROUPS = [
           const ms = Array.from({ length: 6 }, (_, i) => { const x = new Date(now.getFullYear(), now.getMonth() + i, 1); return [`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`, MONTHS[x.getMonth()]]; });
           const late = ds.filter((d) => d.closeDate && d.closeDate < todayStr);
           const rows = [['متأخرة', late], ...ms.map(([k, l]) => [l, ds.filter((d) => d.closeDate && d.closeDate >= todayStr && d.closeDate.slice(0, 7) === k)])]
-            .map(([l, v]) => [l, v.length, sum(v, (d) => d.amount), sum(v, (d) => ((+d.amount || 0) * stageProbability(d.stage)) / 100)]);
+            .map(([l, v]) => [l, v.length, sum(v, (d) => d.amount), sum(v, (d) => ((+d.amount || 0) * dealProbability(d)) / 100)]);
           return {
             sum: [['المتوقع المرجّح (6 أشهر)', money(sum(rows.slice(1), (r) => r[3]))], ['صفقات متأخرة', late.length]],
             chart: { type: 'bar', labels: rows.map((r) => r[0]), sets: [{ label: 'القيمة', data: rows.map((r) => r[2]), color: 5 }, { label: 'المرجّحة', data: rows.map((r) => r[3]), color: 0 }], money: true },
@@ -231,82 +232,116 @@ export const BUILTIN_GROUPS = [
 ];
 
 // ---------- custom reports (built by users; stored on the server) ----------
+// config: { src, group, metrics[], stages[], statuses[], sources[], owners[], dateField, chart }
+// Empty filter lists mean "all". Older single-choice configs (metric, status, source) still load.
 
 export const CUSTOM = {
   sources: [['deals', 'الصفقات'], ['leads', 'الليدات (غير المحوّلة)'], ['customers', 'العملاء'], ['contacts', 'كل جهات الاتصال'], ['activities', 'النشاطات والمهام']],
   groups: {
-    contacts: [['source', 'المصدر'], ['status', 'الحالة'], ['owner', 'المسؤول'], ['city', 'المدينة'], ['createdMonth', 'شهر الإضافة']],
+    contacts: [['source', 'المصدر'], ['status', 'الحالة'], ['owner', 'المسؤول'], ['city', 'المدينة'], ['createdMonth', 'شهر الإضافة'], ['createdDay', 'يوم الإضافة']],
     deals: [['stage', 'المرحلة'], ['owner', 'المسؤول'], ['contactSource', 'مصدر العميل'], ['lossReason', 'سبب الخسارة'], ['city', 'مدينة العميل'], ['createdMonth', 'شهر الإنشاء'], ['closedMonth', 'شهر الإغلاق'], ['closeMonth', 'شهر الإغلاق المتوقع']],
     activities: [['kind', 'نوع النشاط'], ['owner', 'المسؤول'], ['createdMonth', 'الشهر'], ['done', 'حالة المهمة']],
   },
-  metrics: [['count', 'العدد'], ['sum', 'مجموع القيمة'], ['avg', 'متوسط القيمة'], ['weighted', 'القيمة المرجّحة']],
-  statuses: [['all', 'كل الصفقات'], ['open', 'المفتوحة فقط'], ['won', 'الرابحة فقط'], ['lost', 'الخاسرة فقط']],
-  dateFields: [['createdAt', 'تاريخ الإنشاء'], ['closedAt', 'تاريخ الإغلاق']],
+  metrics: [['count', 'العدد'], ['sum', 'مجموع القيمة'], ['avg', 'متوسط القيمة'], ['weighted', 'القيمة المرجّحة'], ['max', 'أعلى قيمة']],
+  dateFields: [['createdAt', 'تاريخ الإنشاء'], ['closedAt', 'تاريخ الإغلاق'], ['closeDate', 'تاريخ الإغلاق المتوقع']],
   charts: [['bar', 'أعمدة'], ['hbar', 'أعمدة أفقية'], ['doughnut', 'دائري'], ['line', 'خطي'], ['none', 'جدول فقط']],
-  sourceFilter: () => [['all', 'كل المصادر'], ...SOURCES.map((s) => [s, s])],
 };
 const pick = (list, key) => (list.find((x) => x[0] === key) || [key, key])[1];
 export const customKind = (src) => (src === 'deals' ? 'deals' : src === 'activities' ? 'activities' : 'contacts');
 
-export function describeCustom(cfg) {
+/** Upgrades older single-choice configs to the multi-choice shape. */
+export function normalizeConfig(cfg = {}) {
+  const c = { src: 'deals', group: 'stage', chart: 'bar', dateField: 'createdAt', ...cfg };
+  c.metrics = Array.isArray(cfg.metrics) && cfg.metrics.length ? cfg.metrics : [cfg.metric || 'count'];
+  c.stages = Array.isArray(cfg.stages) ? cfg.stages : cfg.status === 'open' ? [...OPEN_STAGES] : cfg.status && cfg.status !== 'all' ? [cfg.status] : [];
+  c.sources = Array.isArray(cfg.sources) ? cfg.sources : cfg.source && cfg.source !== 'all' ? [cfg.source] : [];
+  c.statuses = Array.isArray(cfg.statuses) ? cfg.statuses : [];
+  c.owners = Array.isArray(cfg.owners) ? cfg.owners : [];
+  const kind = customKind(c.src);
+  if (kind !== 'deals') { c.metrics = ['count']; c.stages = []; c.dateField = 'createdAt'; }
+  if (kind !== 'contacts') c.statuses = [];
+  if (!CUSTOM.groups[kind].some((g) => g[0] === c.group)) c.group = CUSTOM.groups[kind][0][0];
+  return c;
+}
+
+export function describeCustom(raw) {
+  const cfg = normalizeConfig(raw);
   const kind = customKind(cfg.src);
+  const list = (arr, f) => arr.map(f).join('، ');
   const parts = [`يسحب من: ${pick(CUSTOM.sources, cfg.src)}`];
-  if (kind === 'deals') parts.push(pick(CUSTOM.statuses, cfg.status || 'all'));
-  if (cfg.source && cfg.source !== 'all') parts.push(`مصدر العميل = ${cfg.source}`);
+  if (cfg.stages.length) parts.push(`المراحل: ${list(cfg.stages, stageLabel)}`);
+  if (cfg.statuses.length) parts.push(`الحالات: ${list(cfg.statuses, statusLabel)}`);
+  if (cfg.sources.length) parts.push(`المصادر: ${cfg.sources.join('، ')}`);
+  if (cfg.owners.length) parts.push(`المسؤولين: ${list(cfg.owners, (id) => data.users.find((u) => u.id === id)?.name || '—')}`);
   parts.push(`مجمّع حسب: ${pick(CUSTOM.groups[kind], cfg.group)}`);
-  parts.push(`المقياس: ${pick(CUSTOM.metrics, kind === 'deals' ? cfg.metric || 'count' : 'count')}`);
-  parts.push(`الفترة حسب: ${kind === 'deals' ? pick(CUSTOM.dateFields, cfg.dateField || 'createdAt') : 'تاريخ الإنشاء'}`);
+  parts.push(`المقاييس: ${list(cfg.metrics, (m) => pick(CUSTOM.metrics, m))}`);
+  parts.push(`الفترة حسب: ${pick(CUSTOM.dateFields, cfg.dateField)}`);
   return parts.join(' · ');
 }
 
 function groupKey(g, kind, x) {
   const c = kind === 'contacts' ? x : contact(x.contactId) || {};
-  const month = (v) => (v ? String(v).slice(0, 7) : '');
   switch (g) {
     case 'source': return x.source;
     case 'contactSource': return c.source;
     case 'city': return c.city;
-    case 'status': return x.type === 'customer' ? 'تحوّل لعميل' : label(LEAD_STATUSES, x.status || 'new');
+    case 'status': return x.type === 'customer' ? 'تحوّل لعميل' : statusLabel(x.status || 'new');
     case 'owner': return ownerName(x);
-    case 'stage': return label(DEAL_STAGES, x.stage);
+    case 'stage': return stageLabel(x.stage);
     case 'lossReason': return x.lossReason;
     case 'createdMonth': return x.createdAt ? monthKey(x.createdAt) : '';
+    case 'createdDay': return x.createdAt ? new Date(x.createdAt).toISOString().slice(0, 10) : '';
     case 'closedMonth': return x.closedAt ? monthKey(x.closedAt) : '';
-    case 'closeMonth': return month(x.closeDate);
+    case 'closeMonth': return x.closeDate ? x.closeDate.slice(0, 7) : '';
     case 'kind': return label(ACTIVITY_KINDS, x.kind);
     case 'done': return x.kind !== 'task' ? 'ليست مهمة' : x.done ? 'منجزة' : 'مفتوحة';
     default: return '';
   }
 }
 
-export function runCustom(cfg, ctx) {
+const metricValue = (m, a) => {
+  switch (m) {
+    case 'count': return a.length;
+    case 'sum': return sum(a, (d) => d.amount);
+    case 'avg': return a.length ? sum(a, (d) => d.amount) / a.length : 0;
+    case 'weighted': return sum(a, (d) => ((+d.amount || 0) * dealProbability(d)) / 100);
+    case 'max': return a.reduce((mx, d) => Math.max(mx, +d.amount || 0), 0);
+    default: return 0;
+  }
+};
+
+export function runCustom(raw, ctx) {
+  const cfg = normalizeConfig(raw);
   const kind = customKind(cfg.src);
   let rows = kind === 'deals' ? data.deals : kind === 'activities' ? data.activities : data.contacts;
   if (cfg.src === 'leads') rows = rows.filter((c) => c.type !== 'customer');
   if (cfg.src === 'customers') rows = rows.filter((c) => c.type === 'customer');
-  if (kind === 'deals' && cfg.status && cfg.status !== 'all') rows = rows.filter((d) => (cfg.status === 'open' ? OPEN_STAGES.includes(d.stage) : d.stage === cfg.status));
+  if (cfg.stages.length) rows = rows.filter((d) => cfg.stages.includes(d.stage));
+  if (cfg.statuses.length) rows = rows.filter((c) => cfg.statuses.includes(c.type === 'customer' ? 'converted' : c.status));
   if (cfg.group === 'lossReason') rows = rows.filter((d) => d.stage === 'lost');
-  if (cfg.source && cfg.source !== 'all') rows = rows.filter((x) => (kind === 'contacts' ? x.source : contact(x.contactId)?.source) === cfg.source);
-  const dateField = kind === 'deals' ? cfg.dateField || 'createdAt' : 'createdAt';
-  rows = rows.filter((x) => ctx.inRange(x[dateField]) && ctx.own(x));
+  if (cfg.sources.length) rows = rows.filter((x) => cfg.sources.includes(kind === 'contacts' ? x.source : contact(x.contactId)?.source));
+  if (cfg.owners.length) rows = rows.filter((x) => cfg.owners.includes(x.ownerId));
+  rows = rows.filter((x) => ctx.inRange(x[cfg.dateField]) && ctx.own(x));
 
-  const metric = kind === 'deals' ? cfg.metric || 'count' : 'count';
-  const val = (a) => (metric === 'count' ? a.length
-    : metric === 'sum' ? sum(a, (d) => d.amount)
-      : metric === 'avg' ? (a.length ? sum(a, (d) => d.amount) / a.length : 0)
-        : sum(a, (d) => ((+d.amount || 0) * stageProbability(d.stage)) / 100));
-  const isMonth = String(cfg.group).endsWith('Month');
-  const groups = [...groupBy(rows, (x) => groupKey(cfg.group, kind, x))].map(([k, a]) => [k, a, val(a)]);
-  if (isMonth) groups.sort((a, b) => String(a[0]).localeCompare(String(b[0]))); else groups.sort((a, b) => b[2] - a[2]);
-  const lab = (k) => (isMonth && /^\d{4}-\d{2}$/.test(k) ? monthLabel(k) : k);
-  const isMoney = metric !== 'count';
-  const metricLabel = pick(CUSTOM.metrics, metric);
-  const total = val(rows);
+  const isMonth = /Month$|Day$/.test(cfg.group);
+  const groups = [...groupBy(rows, (x) => groupKey(cfg.group, kind, x))].map(([k, a]) => [k, a, cfg.metrics.map((m) => metricValue(m, a))]);
+  if (isMonth) groups.sort((a, b) => String(a[0]).localeCompare(String(b[0]))); else groups.sort((a, b) => b[2][0] - a[2][0]);
+  const lab = (k) => (/^\d{4}-\d{2}$/.test(k) ? monthLabel(k) : /^\d{4}-\d{2}-\d{2}$/.test(k) ? fmtDateTime(`${k}T12:00`).split('،')[0] : k);
+  const fmt = (m, v) => (m === 'count' ? v : money(v));
+  const totals = cfg.metrics.map((m) => metricValue(m, rows));
+  // The chart shows every chosen metric that shares the first metric's unit (counts or riyals).
+  const unitMoney = cfg.metrics[0] !== 'count';
+  const charted = cfg.metrics.map((m, i) => [m, i]).filter(([m]) => (m !== 'count') === unitMoney);
   return {
-    sum: [['عدد السجلات', rows.length], ...(isMoney ? [[metricLabel, money(total)]] : [])],
-    chart: cfg.chart === 'none' || !groups.length ? null : { type: cfg.chart || 'bar', labels: groups.map((x) => lab(x[0])), sets: [{ label: metricLabel, data: groups.map((x) => Math.round(x[2])), color: 0 }], money: isMoney },
-    cols: [pick(CUSTOM.groups[kind], cfg.group), 'عدد السجلات', ...(isMoney ? [metricLabel] : []), 'النسبة'],
-    rows: groups.map((x) => [lab(x[0]), x[1].length, ...(isMoney ? [money(x[2])] : []), metric === 'avg' ? pct(x[1].length, rows.length) : pct(x[2], total)]),
-    foot: ['الإجمالي', rows.length, ...(isMoney ? [money(total)] : []), rows.length ? '100%' : ''],
+    sum: [['عدد السجلات', rows.length], ...cfg.metrics.filter((m) => m !== 'count').map((m) => [pick(CUSTOM.metrics, m), money(metricValue(m, rows))])],
+    chart: cfg.chart === 'none' || !groups.length ? null : {
+      type: cfg.chart, labels: groups.map((x) => lab(x[0])), money: unitMoney,
+      sets: (cfg.chart === 'doughnut' ? charted.slice(0, 1) : charted).map(([m, i], n) => ({ label: pick(CUSTOM.metrics, m), data: groups.map((x) => Math.round(x[2][i])), color: n })),
+    },
+    cols: [pick(CUSTOM.groups[kind], cfg.group), ...cfg.metrics.map((m) => pick(CUSTOM.metrics, m)), 'النسبة'],
+    rows: groups.map((x) => [lab(x[0]), ...cfg.metrics.map((m, i) => fmt(m, x[2][i])), pct(x[1].length, rows.length)]),
+    foot: ['الإجمالي', ...cfg.metrics.map((m, i) => (m === 'avg' || m === 'max' ? '' : fmt(m, totals[i]))), rows.length ? '100%' : ''],
   };
 }
+
+export { stages, statuses, sources };

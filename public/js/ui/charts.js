@@ -5,9 +5,16 @@ let charts = [];
 const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const palette = () => ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'].map(tok);
 
-export function destroyCharts() {
-  charts.forEach((c) => { try { c.destroy(); } catch { /* already gone */ } });
-  charts = [];
+/** Destroys charts, except those drawn on the canvases listed in `keep` (e.g. a dialog's preview). */
+export function destroyCharts(keep = []) {
+  charts = charts.filter((c) => {
+    if (keep.includes(c.canvas?.id) && c.canvas?.isConnected) return true;
+    try { c.destroy(); } catch { /* already gone */ }
+    return false;
+  });
+}
+export function destroyChart(canvasId) {
+  charts = charts.filter((c) => { if (c.canvas?.id !== canvasId) return true; try { c.destroy(); } catch { /* gone */ } return false; });
 }
 
 function base(opts) {

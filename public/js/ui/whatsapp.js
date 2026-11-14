@@ -5,10 +5,11 @@ import * as api from '../lib/api.js';
 import { data, reload } from '../state.js';
 import { OPEN_STAGES } from '../shared/constants.js';
 import { onClick, onChange, onInput } from '../actions.js';
-import { showModal, closeModal } from './modal.js';
+import { showModal, closeModal, varChips } from './modal.js';
 import { toast } from './toast.js';
 
-export const TEMPLATE_VARS = ['{الاسم}', '{الشركة}', '{الموظف}', '{الصفقة}', '{المبلغ}'];
+/** Placeholders a template can contain, with the name shown on the insert buttons. */
+export const TEMPLATE_VARS = [['{الاسم}', 'اسم العميل'], ['{الشركة}', 'الشركة'], ['{الموظف}', 'اسم الموظف'], ['{الصفقة}', 'اسم الصفقة'], ['{المبلغ}', 'المبلغ']];
 let ctx = null;
 
 export function fillTemplate(body, c, d) {
@@ -33,6 +34,7 @@ export function openWhatsApp(c, d) {
   showModal(`<h2>إرسال واتساب إلى ${esc(c.name)}</h2><div class="form">
     <label class="full">القالب<select id="waTpl"><option value="">رسالة بدون قالب</option>${tpls.map((t, i) => `<option value="${esc(t.id)}" ${i === 0 ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
     <label class="full">نص الرسالة<textarea id="waText" rows="5">${esc(tpls[0] ? fillTemplate(tpls[0].body, c, d) : '')}</textarea></label>
+    <div class="full">${varChips('waText', TEMPLATE_VARS.map(([t, n]) => [fillTemplate(t, c, d) || t, n]))}</div>
     <div class="rs full" style="white-space:normal">يرسل إلى <span dir="ltr" class="num">${esc(c.phone)}</span>. ينفتح واتساب والرسالة جاهزة، وتضغط إرسال هناك. تنحفظ الرسالة في سجل التواصل.</div></div>
     <div class="form-foot"><button class="btn" data-act="closeModal">إلغاء</button><a class="btn pri" id="waGo" target="_blank" rel="noopener" data-act="waSent" href="${esc(waLink(c.phone))}">${icon('whatsapp', 16)}فتح واتساب وإرسال</a></div>`);
   updateLink();

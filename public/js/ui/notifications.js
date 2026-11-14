@@ -2,7 +2,7 @@
 import { esc, icon } from '../lib/dom.js';
 import { ago } from '../lib/format.js';
 import * as api from '../lib/api.js';
-import { data, rerender } from '../state.js';
+import { data, rerender, reload } from '../state.js';
 import { onClick, onAnyClick } from '../actions.js';
 import { toast } from './toast.js';
 
@@ -58,7 +58,13 @@ onClick({
       api.post('/notifications/read', { ids: [n.id] }).catch(() => {});
     }
     rerender();
-    if (n) navigate(n.link);
+    if (!n) return;
+    // A notification from another workspace switches to it first.
+    if (n.workspaceId && n.workspaceId !== data.workspace?.id && data.workspaces.some((w) => w.id === n.workspaceId)) {
+      api.setWorkspaceId(n.workspaceId);
+      try { await reload(); } catch (e) { toast(e.message); return; }
+    }
+    navigate(n.link);
   },
   async ntReadAll() {
     try {
