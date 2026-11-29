@@ -1,0 +1,40 @@
+# Render Blueprint: the full platform (email + password sign-in, shared data, email notifications).
+# Render → New → Blueprint → pick this repository. You will be asked for the values marked sync: false.
+services:
+  - type: web
+    name: univo-crm
+    runtime: docker
+    plan: starter            # a persistent disk needs a paid instance; the database lives on it
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/auth/me
+    autoDeploy: true         # every push to main redeploys
+    disk:
+      name: crm-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_FILE
+        value: /data/crm.db
+      - key: TRUST_PROXY
+        value: "1"
+      - key: APP_TIMEZONE
+        value: Asia/Riyadh
+      - key: APP_URL          # e.g. https://univo-crm.onrender.com
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false

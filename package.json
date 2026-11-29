@@ -16,7 +16,8 @@
     "test:e2e": "node --disable-warning=ExperimentalWarning --test test/e2e.test.js",
     "test:all": "node --disable-warning=ExperimentalWarning --test test/api.test.js test/e2e.test.js",
     "seed-demo": "node --disable-warning=ExperimentalWarning src/cli/seed-demo.js",
-    "build:page": "node scripts/build-artifact.mjs"
+    "build:page": "node scripts/build-artifact.mjs page",
+    "build:demo": "node scripts/build-artifact.mjs demo"
   },
   "dependencies": {
     "chart.js": "4.4.1",

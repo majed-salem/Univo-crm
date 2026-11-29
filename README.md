@@ -58,6 +58,20 @@ ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=Admin12345 npm start
 npm run seed-demo
 ```
 
+## نسخة العرض على GitHub Pages
+
+كل تحديث على `main` ينشر نسخة عرض تلقائياً على GitHub Pages. فيها تختار تدخل كمدير أو مندوب، والبيانات تنحفظ في متصفح الزائر فقط. للعرض والتجربة، مو للعملاء الحقيقيين.
+
+- الإعداد مرة وحدة: Settings ← Pages ← Source: **GitHub Actions**.
+- البناء محلياً: `npm run build:demo` (الناتج في `dist/demo/index.html`).
+
+## الاستضافة على Render (الأسهل)
+
+1. سجّل في https://render.com بحساب GitHub.
+2. New ← **Blueprint** ← اختر هذا المستودع. Render يقرأ ملف `render.yaml`.
+3. عبّي القيم المطلوبة: `APP_URL` و`ADMIN_EMAIL` و`ADMIN_PASSWORD` وإعدادات البريد.
+4. بعد دقائق يطلع رابط مثل `https://univo-crm.onrender.com`. أي تحديث على `main` ينشر تلقائياً.
+
 ## الرفع على خادمك (VPS)
 
 يحتاج خادم فيه Docker، ودومين يشير للخادم.
