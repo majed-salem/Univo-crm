@@ -243,6 +243,12 @@ route('GET', '/auth/me', async () => {
   const me = currentUser();
   return me ? { user: me } : { user: null, reason: 'not_member' };
 });
+route('POST', '/auth/change-password', async (me, body) => {
+  const accounts = window.claude?.accounts;
+  if (!accounts || !viewer?.id) fail(404, 'غير متاح');
+  await accounts.changePassword(viewer.id, String(body.currentPassword || ''), String(body.newPassword || ''));
+  return { ok: true };
+});
 route('POST', '/auth/login', async () => { sessionStorage.removeItem(SIGNED_OUT_KEY); return { ok: true }; });
 route('POST', '/auth/logout', async () => { sessionStorage.setItem(SIGNED_OUT_KEY, '1'); return { ok: true }; });
 
@@ -406,13 +412,28 @@ route('POST', '/users', async (me, body) => {
   need(me, 'manageUsers');
   const email = str(body.email, 'البريد الإلكتروني', { required: true }).toLowerCase();
   if (!ROLES.some((r) => r.key === body.role)) fail(400, 'اختر الدور');
-  const hits = U ? await U.search(email) : [];
-  const hit = hits.find((h) => (h.email || '').toLowerCase() === email) || (hits.length === 1 ? hits[0] : null);
-  if (!hit) fail(400, 'ما لقينا هذا البريد في منظمتك. تأكد من البريد، وإن الموظف عنده حساب Claude في نفس المنظمة');
+  // Builds with their own accounts (the GitHub Pages version) create a sign-in with a temporary password.
+  const accounts = window.claude?.accounts;
+  let tempPassword = null;
+  let hit;
+  if (accounts) {
+    const acc = await accounts.create({ email, name: str(body.name, 'الاسم', { required: true, max: 100 }) });
+    hit = { id: acc.id, name: body.name, email };
+    tempPassword = acc.tempPassword;
+  } else {
+    const hits = U ? await U.search(email) : [];
+    hit = hits.find((h) => (h.email || '').toLowerCase() === email) || (hits.length === 1 ? hits[0] : null);
+    if (!hit) fail(400, 'ما لقينا هذا البريد في منظمتك. تأكد من البريد، وإن الموظف عنده حساب Claude في نفس المنظمة');
+  }
   if (S.team.has(hit.id)) fail(400, 'هذا الموظف مضاف مسبقاً');
   profiles[hit.id] = hit;
   const t = await put('team', { id: hit.id, role: body.role, permissions: cleanOverrides(body.permissions), displayName: str(body.name, 'الاسم', { max: 100 }) || '', jobTitle: str(body.jobTitle, 'المسمى الوظيفي', { max: 80 }), active: true, workspaceIds: knownWs(body.workspaceIds) || [me.workspaceId], createdAt: now() });
-  return { user: userToApi(t, true), tempPassword: null, emailed: false };
+  return { user: userToApi(t, true), tempPassword, emailed: false };
+});
+route('POST', '/users/:id/reset-password', async (me, body, p) => {
+  need(me, 'manageUsers');
+  if (!window.claude?.accounts) fail(404, 'غير متاح');
+  return { tempPassword: await window.claude.accounts.reset(p.id), emailed: false };
 });
 route('PATCH', '/users/:id', async (me, body, p) => {
   need(me, 'manageUsers');

@@ -1,7 +1,7 @@
 // Stand-in for the claude.ai page runtime (db + user capabilities) that keeps everything in this
 // browser's localStorage. Used by the GitHub Pages demo and by tests of the page build.
 // Several tabs of the same browser act like several people working on one shared page.
-const KEY = 'univo-demo-db';
+const KEY = 'univo-db';
 
 export function readDb() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
 export function writeDb(d) { localStorage.setItem(KEY, JSON.stringify(d)); }

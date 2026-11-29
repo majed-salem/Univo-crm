@@ -50,7 +50,7 @@ function account() {
         <div><dt>البريد الإلكتروني</dt><dd dir="ltr" style="text-align:right">${esc(me.email)}</dd></div><div><dt>الدور</dt><dd>${label(ROLES, me.role)}</dd></div>
       </dl>
       <div class="rs" style="white-space:normal">الاسم والبريد والمسمى الوظيفي يعدّلها المدير فقط.</div>
-      <div class="toolbar"><button class="btn" data-act="requestChange">${icon('edit', 15)}طلب تعديل بياناتي</button>${api.isEmbedded() ? '' : `<button class="btn" data-act="changePassword">${icon('lock', 15)}تغيير كلمة المرور</button>`}<button class="btn danger" data-act="logout">${icon('logout', 15)}تسجيل الخروج</button></div>
+      <div class="toolbar"><button class="btn" data-act="requestChange">${icon('edit', 15)}طلب تعديل بياناتي</button>${!api.hasPasswords() ? '' : `<button class="btn" data-act="changePassword">${icon('lock', 15)}تغيير كلمة المرور</button>`}<button class="btn danger" data-act="logout">${icon('logout', 15)}تسجيل الخروج</button></div>
     </div></div>
     ${api.isEmbedded() ? '<div class="panel"><div class="panel-h"><h2>الإشعارات</h2></div><div class="panel-b"><div class="note">الإشعارات توصلك داخل المنصة (الجرس). إشعارات البريد الإلكتروني متاحة في النسخة المستضافة على خادمك.</div></div></div>' : `<div class="panel"><div class="panel-h"><h2>إشعارات البريد الإلكتروني</h2></div><div class="panel-b">
       ${types.map((t) => `<label class="switch-row"><span>${t.label}</span><input type="checkbox" class="chk" data-pref="${t.key}" ${prefs[t.key] ?? t.emailDefault ? 'checked' : ''}></label>`).join('')}
@@ -74,11 +74,11 @@ function teamTab() {
       <td>${u.lastLoginAt ? ago(u.lastLoginAt) : '—'}</td>
       <td><div class="toolbar">
         <button class="btn sm" data-act="editUser" data-id="${u.id}">${icon('edit', 14)}تعديل</button>
-        ${api.isEmbedded() ? '' : `<button class="btn sm" data-act="resetUserPassword" data-id="${u.id}">${icon('lock', 14)}كلمة مرور جديدة</button>`}
+        ${!api.hasPasswords() ? '' : `<button class="btn sm" data-act="resetUserPassword" data-id="${u.id}">${icon('lock', 14)}كلمة مرور جديدة</button>`}
         ${u.id !== data.me.id ? `<button class="btn sm ${u.active ? 'danger' : ''}" data-act="toggleUserActive" data-id="${u.id}">${u.active ? 'إيقاف' : 'تفعيل'}</button>` : ''}
       </div></td></tr>`).join('');
   return `${pending ? `<div class="panel"><div class="panel-h"><h2>طلبات تعديل بانتظارك</h2><span class="pill warn num">${requests.length}</span></div><div class="panel-b list">${pending}</div></div>` : ''}
-  <div class="toolbar"><span class="rs" style="white-space:normal">${api.isEmbedded() ? 'أضف الموظف ببريده في منظمتك، ثم شارك معه رابط الصفحة من زر Share بصلاحية Contributor.' : 'كل موظف يدخل بإيميله وكلمة مروره. أول دخول يطلب منه تغيير كلمة المرور المؤقتة.'}</span><span class="grow"></span><button class="btn pri" data-act="addUser">${icon('plus', 15)}إضافة موظف</button></div>
+  <div class="toolbar"><span class="rs" style="white-space:normal">${api.isEmbedded() && !api.hasPasswords() ? 'أضف الموظف ببريده في منظمتك، ثم شارك معه رابط الصفحة من زر Share بصلاحية Contributor.' : 'كل موظف يدخل بإيميله وكلمة مروره. أول دخول يطلب منه تغيير كلمة المرور المؤقتة.'}</span><span class="grow"></span><button class="btn pri" data-act="addUser">${icon('plus', 15)}إضافة موظف</button></div>
   <div class="panel tbl-wrap"><table><thead><tr><th>الموظف</th><th>المسمى الوظيفي</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 

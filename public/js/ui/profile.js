@@ -37,7 +37,7 @@ export function profilePanel() {
     ${ws}
     <div class="pf-actions">
       <button class="btn" data-act="requestChange">${icon('edit', 15)}طلب تعديل بياناتي</button>
-      <a class="btn" href="#settings" data-act="profileClose">${icon('settings', 15)}${api.isEmbedded() ? 'الإعدادات' : 'الإعدادات وكلمة المرور'}</a>
+      <a class="btn" href="#settings" data-act="profileClose">${icon('settings', 15)}${api.hasPasswords() ? 'الإعدادات وكلمة المرور' : 'الإعدادات'}</a>
       <button class="btn danger" data-act="logout">${icon('logout', 15)}تسجيل الخروج</button>
     </div>
   </div>`;

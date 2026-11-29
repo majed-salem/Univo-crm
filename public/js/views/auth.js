@@ -103,6 +103,8 @@ export function showClaudeGate(root, { reason, message = '', onEnter }) {
   root.innerHTML = card(`<h2>تسجيل الدخول</h2>
     ${msg ? `<div class="${canEnter ? 'ok-msg' : 'note'}">${esc(msg)}</div>` : ''}
     <p class="rs" style="white-space:normal;margin:0">الدخول لهذه النسخة يكون بحسابك في Claude، والمنصة تعرفك تلقائياً.</p>
-    ${canEnter ? '<button class="btn pri block" id="gateEnter">الدخول إلى المنصة</button>' : ''}`);
+    ${canEnter ? '<button class="btn pri block" id="gateEnter">الدخول إلى المنصة</button>' : ''}
+    ${api.embedHooks().signOut ? '<button class="link" type="button" id="gateOut">رجوع لتسجيل الدخول</button>' : ''}`);
   $('#gateEnter')?.addEventListener('click', onEnter);
+  $('#gateOut')?.addEventListener('click', () => api.embedHooks().signOut());
 }

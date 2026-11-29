@@ -173,6 +173,7 @@ onClick({
   async logout() {
     try { await api.post('/auth/logout'); } catch { /* already signed out */ }
     clearInterval(pollTimer);
+    if (api.embedHooks().signOut) { api.embedHooks().signOut(); return; }
     Object.assign(data, { ready: false, me: null });
     ui.drawer = null;
     if (api.isEmbedded()) showClaudeGate(root, { reason: 'signed_out', onEnter: () => api.post('/auth/login').then(() => boot()) });

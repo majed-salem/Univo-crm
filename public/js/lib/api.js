@@ -19,6 +19,15 @@ let transport = null;
 export const setTransport = (fn) => { transport = fn; };
 /** True when running inside the claude.ai page (sign-in is the Claude account; no email sending). */
 export const isEmbedded = () => !!transport;
+/**
+ * Hooks an in-page build can provide: { signOut() } replaces the sign-out screen,
+ * { passwords: true } means accounts there have passwords (shows password controls).
+ */
+let hooks = {};
+export const setEmbedHooks = (h) => { hooks = h || {}; };
+export const embedHooks = () => hooks;
+/** Password features (change password, reset an employee's password) are available. */
+export const hasPasswords = () => !transport || !!hooks.passwords;
 
 async function send(method, path, body) {
   if (transport) return transport(method, path, body);
