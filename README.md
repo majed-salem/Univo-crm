@@ -60,10 +60,10 @@ npm run seed-demo
 
 ## نسخة العرض على GitHub Pages
 
-كل تحديث على `main` ينشر نسخة عرض تلقائياً على GitHub Pages. فيها تختار تدخل كمدير أو مندوب، والبيانات تنحفظ في متصفح الزائر فقط. للعرض والتجربة، مو للعملاء الحقيقيين.
+نسخة عرض على GitHub Pages: https://majed-salem.github.io/Univo-crm/ فيها تختار تدخل كمدير أو مندوب، والبيانات تنحفظ في متصفح الزائر فقط. للعرض والتجربة، مو للعملاء الحقيقيين.
 
-- الإعداد مرة وحدة: Settings ← Pages ← Source: **GitHub Actions**.
-- البناء محلياً: `npm run build:demo` (الناتج في `dist/demo/index.html`).
+- الإعداد مرة وحدة: Settings ← Pages ← Source: **Deploy from a branch**، Branch: **main**، المجلد: **/ (root)**.
+- الصفحة هي ملف `index.html` في أعلى المستودع. بعد أي تعديل على الواجهة شغّل `npm run build:pages` وارفع الملف معه (اختبارات GitHub تنبهك إذا نسيت).
 
 ## الاستضافة على Render (الأسهل)
 

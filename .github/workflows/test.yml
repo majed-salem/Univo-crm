@@ -14,3 +14,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:all
+      # GitHub Pages serves index.html from the repository root: it must match the current code.
+      - name: check the Pages demo (index.html) is up to date
+        run: npm run build:pages && git diff --exit-code index.html
